@@ -5,7 +5,7 @@
  */
 
 /** OAuth-Client-ID (Typ „Webanwendung“) aus dem Google-Cloud-Projekt. Leer = Anmeldung noch nicht eingerichtet. */
-export const GOOGLE_CLIENT_ID = "";
+export const GOOGLE_CLIENT_ID = "78147347435-rebdr1lp2i2stmhdpbljkdjfkj6217si.apps.googleusercontent.com";
 
 /**
  * Drive-Berechtigung. OFFENE ENTSCHEIDUNG (docs/HANDY.md, „Drive-Zugriff“):

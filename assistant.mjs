@@ -185,6 +185,8 @@ export function blankWork() {
     knowledge: [],
     memory: {},
     market: {},
+    // Watchlist im Investment (watchlist.mjs): {items, removed}, eigener Score 0–10, keine Empfehlung
+    watchlist: {},
     targetPlan: {},
     wealth: {},
     factHistory: [],
