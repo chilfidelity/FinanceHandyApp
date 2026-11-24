@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Finance</title>
+  <!-- Eigenes Motiv: geprägte Silbermünze mit schwarzem F und dem Punkt aus "Finance." -->
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbfcfd"/>
+      <stop offset=".45" stop-color="#aeb5bd"/>
+      <stop offset="1" stop-color="#68707a"/>
+    </linearGradient>
+    <radialGradient id="face" cx=".36" cy=".3" r=".85">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".42" stop-color="#d5d9de"/>
+      <stop offset="1" stop-color="#989fa8"/>
+    </radialGradient>
+    <clipPath id="coin"><circle cx="128" cy="124" r="96"/></clipPath>
+  </defs>
+  <circle cx="128" cy="133" r="120" fill="#555c65"/>
+  <circle cx="128" cy="124" r="120" fill="url(#rim)"/>
+  <circle cx="128" cy="124" r="108" fill="none" stroke="#ffffff" stroke-opacity=".75" stroke-width="7" stroke-dasharray="3 8.31"/>
+  <circle cx="128" cy="124" r="98" fill="#7c838c"/>
+  <circle cx="128" cy="126" r="95" fill="url(#face)"/>
+  <path d="M20 96 120 12h34L20 130z" fill="#fff" opacity=".22" clip-path="url(#coin)"/>
+  <path d="M83 67h91v37h-12c-2-13-7-18-20-18h-25v30h18c9 0 12-4 14-13h11v45h-11c-2-9-5-13-14-13h-18v34c0 7 3 9 14 10v11H83v-11c9-1 12-3 12-10V88c0-7-3-9-12-10z" fill="#f6f8fa" transform="translate(0 3)"/>
+  <path d="M83 67h91v37h-12c-2-13-7-18-20-18h-25v30h18c9 0 12-4 14-13h11v45h-11c-2-9-5-13-14-13h-18v34c0 7 3 9 14 10v11H83v-11c9-1 12-3 12-10V88c0-7-3-9-12-10z" fill="#14161a"/>
+  <circle cx="165" cy="178" r="14" fill="#14161a"/>
+  <circle cx="165" cy="178" r="10" fill="#eea7a0"/>
+</svg>

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Strenge Regeln wie am PC. Einzige Ausnahme: Google Drive (googleapis.com) für den Austauschordner. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.googleapis.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#eef0f3" />
+    <title>Finanz-Handy</title>
+    <link rel="manifest" href="mobile.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="mobile.css" />
+    <script type="module" src="mobile.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <img src="favicon.svg" width="28" height="28" alt="" />
+      <b>Finance<span class="dot">.</span></b>
+      <span id="sync-state" class="sync-state" role="status" aria-live="polite"></span>
+    </header>
+    <p id="banner" class="banner" role="alert" hidden></p>
+    <main>
+      <section id="setup" hidden>
+        <h1>Handy koppeln</h1>
+        <p>
+          Am PC unter <b>Haushalt › Handy</b> auf <b>Handy koppeln</b> tippen. Dort steht ein Code aus 13 Gruppen. Tippe
+          ihn hier ein. Danach liest dieses Handy deine Übersicht und kann Einträge schicken.
+        </p>
+        <form id="pair-form">
+          <label
+            >Wer nutzt dieses Handy?
+            <select id="pair-person"></select>
+          </label>
+          <label
+            >Kopplungscode
+            <textarea id="pair-code" rows="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
+          </label>
+          <button type="submit" class="primary">Koppeln</button>
+        </form>
+        <p id="pair-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="tab-overview" class="tab" hidden>
+        <h1>Übersicht</h1>
+        <p id="overview-empty" class="muted"></p>
+        <article id="wealth-card" class="card" hidden>
+          <h2>Vermögen</h2>
+          <p class="big" id="wealth-net"></p>
+          <ul id="wealth-kinds" class="rows"></ul>
+          <p id="wealth-note" class="muted"></p>
+        </article>
+        <article id="house-card" class="card" hidden>
+          <h2 id="house-title">Haushalt</h2>
+          <p id="house-total" class="muted"></p>
+          <ul id="house-rows" class="rows"></ul>
+        </article>
+        <article id="tax-card" class="card" hidden>
+          <h2>Steuer: Erinnerungen</h2>
+          <p class="muted">Nur zum Erinnern. Die Steuer machst du am PC.</p>
+          <ul id="tax-rows" class="rows"></ul>
+        </article>
+        <details class="card settings">
+          <summary>Einstellungen</summary>
+          <label
+            >Darstellung
+            <select id="theme">
+              <option value="">Wie das Handy</option>
+              <option value="gray">Grau</option>
+              <option value="light">Hell</option>
+              <option value="dark">Dunkel</option>
+            </select>
+          </label>
+          <p id="device-info" class="muted"></p>
+          <button id="login" type="button">Bei Google anmelden</button>
+          <button id="unpair" type="button" class="danger">Handy entkoppeln</button>
+        </details>
+      </section>
+
+      <section id="tab-cash" class="tab" hidden>
+        <h1>Bar bezahlt</h1>
+        <form id="cash-form" class="card">
+          <label
+            >Betrag in Euro
+            <input id="cash-amount" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,50" required />
+          </label>
+          <label
+            >Wofür
+            <select id="cash-category"></select>
+          </label>
+          <label
+            >Notiz (optional)
+            <input id="cash-note" maxlength="80" autocomplete="off" placeholder="z. B. Wochenmarkt" />
+          </label>
+          <div class="pair">
+            <label
+              >Datum
+              <input id="cash-date" type="date" required />
+            </label>
+            <label
+              >Für
+              <select id="cash-scope"></select>
+            </label>
+          </div>
+          <fieldset class="choice">
+            <legend>Art</legend>
+            <label><input type="radio" name="cash-kind" value="Ausgabe" checked /> Ausgabe</label>
+            <label><input type="radio" name="cash-kind" value="Einnahme" /> Einnahme</label>
+          </fieldset>
+          <button type="submit" class="primary">Eintragen</button>
+          <p id="cash-error" class="error" role="alert"></p>
+        </form>
+        <h2>Zuletzt</h2>
+        <ul id="cash-list" class="rows"></ul>
+      </section>
+
+      <section id="tab-shop" class="tab" hidden>
+        <h1>Einkauf</h1>
+        <form id="shop-form" class="add">
+          <label class="grow"
+            ><span class="sr-only">Was fehlt?</span>
+            <input id="shop-text" maxlength="80" autocomplete="off" placeholder="Was fehlt?" enterkeyhint="done" />
+          </label>
+          <button type="submit" class="primary">Dazu</button>
+        </form>
+        <div id="shop-suggest" class="chips" aria-label="Vorschläge"></div>
+        <p id="shop-note" class="muted" role="status"></p>
+        <ul id="shop-list" class="shop-list"></ul>
+      </section>
+
+      <section id="tab-docs" class="tab" hidden>
+        <h1>Belege</h1>
+        <p>
+          Fotografiere eine Rechnung oder wähle eine PDF. Sie geht verschlüsselt an den Finanzassistenten am PC. Werte
+          werden erst übernommen, wenn du sie dort bestätigst.
+        </p>
+        <label class="upload">
+          <input id="doc-file" type="file" accept="image/*,application/pdf" multiple />
+          <span>Beleg fotografieren oder wählen</span>
+        </label>
+        <p id="doc-error" class="error" role="alert"></p>
+        <ul id="doc-list" class="rows"></ul>
+      </section>
+    </main>
+    <nav id="tabs" class="tabs" aria-label="Bereiche" hidden>
+      <button id="nav-overview" type="button" aria-pressed="true"><span aria-hidden="true">◎</span>Übersicht</button>
+      <button id="nav-cash" type="button" aria-pressed="false"><span aria-hidden="true">€</span>Bar bezahlt</button>
+      <button id="nav-shop" type="button" aria-pressed="false"><span aria-hidden="true">✓</span>Einkauf</button>
+      <button id="nav-docs" type="button" aria-pressed="false"><span aria-hidden="true">⎙</span>Belege</button>
+    </nav>
+  </body>
+</html>

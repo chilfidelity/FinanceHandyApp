@@ -1,0 +1,12 @@
+{
+  "name": "Finanz-Handy",
+  "short_name": "Finanzen",
+  "description": "Überblick, Barzahlungen, Einkaufsliste und Belege für die Finance App",
+  "lang": "de",
+  "start_url": "mobile.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#eef0f3",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

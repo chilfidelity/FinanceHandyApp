@@ -1,0 +1,208 @@
+/** @file assistant.mjs
+ * @brief Fragen routen, belegte Jahresinformationen bündeln und bestätigtes Wissen verwalten.
+ */
+import { classify, isInboxQuestion } from "./routing.mjs";
+// Fachagenten lesen nur den für diese Aufgabe ausgewählten Kontext.
+export const agentNames = { tax: "Steuerassistent", depot: "Depotanalyst", evidence: "Belegassistent" };
+/** @brief Wählt anhand der Frage oder einer Vorgabe die zuständige Fachrolle. */
+export function route(question, preference = "auto") {
+  if (Object.hasOwn(agentNames, preference)) return preference;
+  // Die Tabelle steht in routing.mjs. Den Haushalt bedient chat.mjs selbst, hier ist er kein Fachagent.
+  const area = classify(question);
+  return Object.hasOwn(agentNames, area) ? area : "tax";
+}
+/** @brief Bestimmt den angezeigten Bearbeitungsstand eines Steuerjahres. */
+export function yearStatus(work, year) {
+  if (work.status[year]) return work.status[year];
+  const sources = [...(work.sources || []), ...(work.documents || []).filter((d) => d.area === "Steuer")];
+  const notice = sources.some(
+    (s) =>
+      effectiveYear(s) === year && /(?:einkommensteuer|est)[- _]?bescheid|steuerbescheide[ _-]*\d{4}\.zip/i.test(s.name)
+  );
+  return notice || work.facts.some((f) => f.year === year && f.kind === "assessment")
+    ? "Bescheid vorhanden"
+    : "Status prüfen";
+}
+/** @brief Liefert bestätigte und offene Prüfpunkte im ausgewählten Jahr. */
+export function yearTasks(work, year) {
+  const labels = work.notes.filter((n) => n.year === year).map((n) => n.text);
+  if (!work.facts.some((f) => f.year === year)) labels.push("Jahreswerte anhand der Unterlagen prüfen.");
+  if (["Offen", "In Vorbereitung", "Bereit zur Abgabe", "Status prüfen"].includes(yearStatus(work, year))) {
+    labels.push("Abgabestatus und Fälligkeit prüfen.", "Fehlende Nachweise zusammentragen.");
+  }
+  const tasks = [...new Set(labels)].map((text) => {
+    const key = JSON.stringify([year, text]);
+    return { text, key, done: Boolean(work.checks[key]) };
+  });
+  return [...tasks, ...reviewTasks(work, year)];
+}
+/** Abweichungen aus dem Abgleich (abgeleitet von tax-compare.mjs), gefiltert auf die Steueransicht. */
+function reviewTasks(work, year) {
+  const review = work.taxReviews?.[year],
+    view = work.reviewScope;
+  return (review?.points || [])
+    .filter((p) => !view || (view === "Gemeinsam" ? p.joint : p.persons.includes(view)))
+    .map((p) => ({ text: p.text, key: p.key, review: true, done: Boolean(review.resolved[p.key]) }));
+}
+/** @brief Hakt einen Prüfpunkt ab. Abgleichpunkte gelten über alle Steueransichten hinweg. */
+export function setTaskDone(work, year, task, done) {
+  if (!task.review) {
+    work.checks[task.key] = done;
+    return;
+  }
+  const resolved = work.taxReviews[year].resolved;
+  if (done) resolved[task.key] = new Date().toISOString();
+  else delete resolved[task.key];
+}
+/** @brief Berechnet den Restbetrag nur bei vollständiger Datengrundlage. */
+export function remaining(limit, used, complete) {
+  return complete &&
+    Number.isSafeInteger(limit) &&
+    Number.isSafeInteger(used) &&
+    limit >= 0 &&
+    used >= 0 &&
+    used <= limit
+    ? limit - used
+    : null;
+}
+export const euros = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+export const effectiveYear = (source) => source.assignedYear || source.year;
+/** @brief Extrahiert ein mögliches Steuerjahr aus einem Dateinamen. */
+export function suggestedYear(name) {
+  const years = new Set(String(name).match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g) || []);
+  return years.size === 1 ? [...years][0] : "";
+}
+/** @brief Ordnet einen Beleg nach Prüfung einer Jahresakte zu. */
+export function assignSourceYear(book, source, year) {
+  if (!book.work.sources.includes(source) || source.year || !book.originals.has(source.id))
+    throw new Error("Diese Quelle lässt sich im Belegeingang nicht zuordnen.");
+  if (year === "") {
+    delete source.assignedYear;
+    return;
+  }
+  if (!/^[1-9]\d{3}$/.test(year) || Number(year) < 1900)
+    throw new Error("Ein vierstelliges Steuerjahr ab 1900 eingeben.");
+  source.assignedYear = year;
+}
+/** @brief Sammelt Quellen für das gewählte Jahr und berücksichtigt Korrekturen. */
+export function yearSources(book, year) {
+  const listed = book.work.sources.filter((s) => effectiveYear(s) === year);
+  const matched = new Set(listed.map((s) => s.id));
+  const rows = [...listed];
+  for (const link of book.links) {
+    if (link.year === year && !matched.has(link.id)) {
+      matched.add(link.id);
+      rows.push({ ...link, folder: "Belegakte · " + link.scope });
+    }
+  }
+  return rows;
+}
+/** @brief Erstellt den aufgabenbezogenen Kontext mit Belegen und bestätigtem Wissen. */
+export function plan(book, question, year, preference = "auto") {
+  const agent = route(question, preference),
+    work = book.work;
+  const docs = yearSources(book, year);
+  const facts = work.facts.filter((f) => f.year === year);
+  let lines = [];
+  if (agent === "evidence") {
+    if (isInboxQuestion(question)) {
+      const pending = work.sources.filter((s) => !effectiveYear(s));
+      lines = pending.map((s) => s.name + " · " + (s.folder || "Import"));
+      return { agent, supporting: [], year, question, lines, knowledge: [], inboxCount: pending.length };
+    }
+    lines = docs.map((s) => s.name + " · " + s.folder);
+    if (!docs.length) lines.push("Keine importierte Drive-Quelle für dieses Jahr.");
+  } else if (agent === "depot") {
+    const positions = work.positions.filter(
+      (p) => !/alpha|beta/i.test(question) || question.toLowerCase().includes(p.portfolio.toLowerCase())
+    );
+    for (const p of positions)
+      lines.push(p.portfolio + " · " + p.name + " · " + euros(p.value) + " · " + p.sheet + "!" + p.row);
+    if (!positions.length) lines.push("Keine importierten Bestandszeilen für diese Auswahl.");
+  } else {
+    lines.push("Abgabestatus: " + yearStatus(work, year));
+    for (const f of facts)
+      lines.push(f.label + ": " + euros(f.cents) + " · " + f.source + " · S. " + f.page + " · " + f.quality);
+    if (work.deadlines?.[year]) lines.push("Eingetragene Fälligkeit: " + work.deadlines[year]);
+    for (const task of yearTasks(work, year)) lines.push((task.done ? "Erledigt: " : "Offen: ") + task.text);
+    if (!facts.length) lines.push("Steuerwerte aus Bescheid oder Jahresbescheinigung ergänzen.");
+    if (!work.allowances[year]?.complete)
+      lines.push("Für den ungenutzten Sparer-Pauschbetrag fehlen bestätigte Jahresgrenze oder vollständige Bankwerte.");
+  }
+  if (agent === "tax") {
+    const a = work.allowances[year] || {};
+    const rest = remaining(a.limit, a.used, a.complete);
+    if (rest !== null) lines.push("Ungenutzter Sparer-Pauschbetrag: " + euros(rest) + " · bestätigte Jahresangaben.");
+    const done = work.notes.filter((n) => n.year === year && work.checks[JSON.stringify([year, n.text])]);
+    if (done.length) lines.push("Bereits geprüfte Notizen: " + done.map((n) => n.text).join(", "));
+  }
+  const knowledge = work.knowledge.filter((k) => k.agent === agent).map((k) => k.text);
+  const supporting = [];
+  if (agent === "tax" && /beleg|quelle|nachweis/i.test(question)) {
+    supporting.push("evidence");
+    lines.push(...docs.map((s) => "Quellenregister: " + s.name));
+  }
+  if (agent === "tax" && /depot|position/i.test(question)) {
+    supporting.push("depot");
+    lines.push(
+      ...work.positions.map(
+        (p) => "Depotsnapshot (jahrunabhängig): " + p.portfolio + " · " + p.name + " · " + p.sheet + "!" + p.row
+      )
+    );
+  }
+  return { agent, supporting, year, question, lines, knowledge };
+}
+/** @brief Übernimmt bestätigtes Fachwissen als Teil der verschlüsselbaren Akte. */
+export function remember(work, agent, text) {
+  const value = text.trim();
+  if (!Object.hasOwn(agentNames, agent) || !value || value.length > 1200)
+    throw new Error("Fachbereich und einen Merksatz bis 1200 Zeichen wählen.");
+  if (!work.knowledge.some((k) => k.agent === agent && k.text === value))
+    work.knowledge.push({ id: crypto.randomUUID(), agent, text: value, confirmedAt: new Date().toISOString() });
+}
+/** @brief Erzeugt den konsistenten leeren Arbeitsstand für eine neue Akte. */
+export function blankWork() {
+  return {
+    family: {},
+    cryptoSnapshot: {},
+    taxPages: {},
+    budgetGroups: [],
+    budget: [],
+    budgetRemoved: [],
+    documents: [],
+    sources: [],
+    facts: [],
+    notes: [],
+    positions: [],
+    sheets: {},
+    // Datierte Depotstände (depot-stands.mjs): Arbeitsmappen und bestätigte Screenshots, nie automatisch gelöscht
+    depotStands: [],
+    // Depotnummer der Smartbroker-CSV → Beta/Alpha, und je Depot die Quelle des aktuellen Bestands (depot-csv.mjs)
+    depotNumbers: {},
+    holdingsFrom: {},
+    // Übernommene Nachträge (Kennung, Titel, Zeitpunkt), damit keiner doppelt kommt
+    nachtraege: [],
+    knowledge: [],
+    memory: {},
+    market: {},
+    targetPlan: {},
+    wealth: {},
+    factHistory: [],
+    transactions: [],
+    bankAccounts: [],
+    bankImports: [],
+    bankRules: [],
+    taxReturns: {},
+    taxReviews: {},
+    // Handy: Barzahlungen, gemeinsame Einkaufsliste, Schlüssel und Stand des Abgleichs (handy-exchange.mjs)
+    cash: [],
+    shopping: [],
+    handy: {},
+    // Fallakte Nachlass (estate.mjs): Erbfälle mit Eckdaten, Posten und Aufgaben; zählt nie im Vermögen
+    estates: [],
+    status: {},
+    deadlines: {},
+    allowances: {},
+    checks: {}
+  };
+}
