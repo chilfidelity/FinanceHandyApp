@@ -10,7 +10,7 @@ import { tag, action } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
 import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
-import { phoneEngine } from "./handy-phone.mjs";
+import { phoneEngine, photoTarget } from "./handy-phone.mjs";
 import { DriveStore } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 
@@ -288,6 +288,37 @@ function drawSuggestions() {
   );
 }
 
+/**
+ * Beleg für die Warteschlange: große Fotos (handy-phone.mjs photoTarget) als JPEG verkleinert, Drehung aus den
+ * Kameradaten übernommen. PDFs und kleine Bilder unverändert; geht das Verkleinern schief oder wird es nicht kleiner,
+ * bleibt das Original.
+ */
+async function smaller(file) {
+  const original = async () => ({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }),
+      target = photoTarget({ type: file.type, size: file.size, width: bitmap.width, height: bitmap.height });
+    if (!target) {
+      bitmap.close?.();
+      return original();
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = target.width;
+    canvas.height = target.height;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, target.width, target.height);
+    bitmap.close?.();
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.88));
+    if (!blob || blob.size >= file.size) return original();
+    return {
+      name: file.name.replace(/\.(?:jpe?g|png|webp)$/i, "") + ".jpg",
+      type: "image/jpeg",
+      bytes: new Uint8Array(await blob.arrayBuffer())
+    };
+  } catch {
+    return original(); // z. B. HEIC, das der Browser nicht dekodiert: dann geht das Original
+  }
+}
+
 function drawDocs() {
   el("doc-list").replaceChildren(
     ...view.uploads.map((u) => {
@@ -335,6 +366,8 @@ async function draw() {
   };
   banner(messages[problem] || "");
   el("login").hidden = problem !== "AuthNeeded" && Boolean(token());
+  // Anmeldung nötig: die Einstellungen mit dem Knopf „Bei Google anmelden“ gleich aufgeklappt zeigen.
+  if (problem === "AuthNeeded") el("login").closest("details").open = true;
 }
 
 /** Senden und holen. Fehler werden zum sichtbaren Zustand, nichts geht verloren. */
@@ -417,7 +450,7 @@ function mount() {
     el("doc-error").textContent = "";
     for (const file of [...event.target.files])
       try {
-        await engine.addUpload({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+        await engine.addUpload(await smaller(file));
       } catch (error) {
         el("doc-error").textContent = file.name + ": " + error.message;
       }

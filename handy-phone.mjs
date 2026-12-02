@@ -10,6 +10,7 @@ import {
   OVERVIEW,
   MAX_UPLOAD,
   MAX_ENTRIES,
+  checkJournal,
   encode64,
   importHandyKey,
   journalName,
@@ -23,11 +24,32 @@ import {
   sealedKeyId,
   uploadName
 } from "./handy-sync.mjs";
-import { addText, changeItem, mergeItems, monotonicClock } from "./shopping.mjs";
+import { addText, changeItem, checkItem, mergeItems, monotonicClock } from "./shopping.mjs";
 import { checkCash } from "./cash.mjs";
 
 const QUEUE = "lokal:warteschlange",
   CACHE = "lokal:journale";
+
+/**
+ * Große Belegfotos werden vor dem Hochladen verkleinert (03.12.2026): Handyfotos haben oft 4 bis 10 MB; ab 4 MB
+ * müsste Drive in Teilen hochladen, und über das Mobilnetz dauert es lange. Ab PHOTO_LIMIT Bytes wird die längere
+ * Seite auf PHOTO_EDGE Pixel begrenzt (für Kassenbons und Bescheide gut lesbar). PDFs bleiben unverändert.
+ */
+export const PHOTO_LIMIT = 3 * 1024 * 1024,
+  PHOTO_EDGE = 3000;
+
+/**
+ * @brief Zielgröße eines Belegfotos: unverändert unter der Grenze oder wenn es schon klein genug ist, sonst die längere
+ * Seite auf edge Pixel, Seitenverhältnis gleich.
+ * @return null (nichts tun) oder {width, height}
+ */
+export function photoTarget({ type, size, width, height }, edge = PHOTO_EDGE) {
+  if (!/^image\/(?:jpeg|png|webp)$/.test(type || "") || !(size > PHOTO_LIMIT)) return null;
+  const longest = Math.max(width, height);
+  if (!(longest > 0)) return null;
+  const scale = Math.min(1, edge / longest);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
 
 /** Fehler, den die Oberfläche als eigenen Zustand zeigt (offline, Anmeldung nötig, schon vorhanden). */
 export class StoreError extends Error {
@@ -70,11 +92,21 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     await kv.set(name, await sealFile(key, id, name, value));
   }
   const queue = () => loadSealed(QUEUE, []);
-  async function push(entry) {
-    const list = await queue();
-    if (list.length >= MAX_ENTRIES) throw new Error("Es warten schon sehr viele Einträge. Bitte erst senden.");
-    list.push(entry);
-    await saveSealed(QUEUE, list);
+  // Lesen-Ändern-Schreiben der Warteschlange und des Gerätezählers nacheinander: Zwei schnelle Tipps oder ein Eintrag
+  // während des Sendens dürfen sich nicht gegenseitig überschreiben (Review 03.12.2026).
+  let lock = Promise.resolve();
+  function serial(run) {
+    const next = lock.then(run, run);
+    lock = next.catch(() => {});
+    return next;
+  }
+  function push(entry) {
+    return serial(async () => {
+      const list = await queue();
+      if (list.length >= MAX_ENTRIES) throw new Error("Es warten schon sehr viele Einträge. Bitte erst senden.");
+      list.push(entry);
+      await saveSealed(QUEUE, list);
+    });
   }
 
   const engine = {
@@ -141,8 +173,13 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     async addUpload({ name, type, bytes }) {
       if (!bytes?.length) throw new Error("Die Datei ist leer.");
       if (bytes.length > MAX_UPLOAD) throw new Error("Die Datei ist größer als 10 MB. Bitte am PC hinzufügen.");
-      const { key, id, device } = await secrets(),
-        file = uploadName(device.id, device.u);
+      const { key, id, device } = await secrets();
+      // Nummer des Belegs unter der Sperre vergeben: zwei Belege zugleich bekommen nie denselben Dateinamen.
+      const file = await serial(async () => {
+        const current = await kv.get("device");
+        await kv.set("device", { ...current, u: current.u + 1 });
+        return uploadName(current.id, current.u);
+      });
       const value = {
         kind: "upload",
         name: String(name || "Beleg").slice(0, 120),
@@ -153,9 +190,9 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
         data: encode64(bytes)
       };
       await kv.set("upload:" + file, await sealFile(key, id, file, value));
-      await kv.set("device", { ...device, u: device.u + 1 });
-      const pending = (await kv.get("uploads")) || [];
-      await kv.set("uploads", [...pending, { file, name: value.name, at: value.at }]);
+      await serial(async () =>
+        kv.set("uploads", [...((await kv.get("uploads")) || []), { file, name: value.name, at: value.at }])
+      );
       return file;
     },
     /** Sendet Warteschlange und Belege. Wirft StoreError bei offline oder fehlender Anmeldung; nichts geht verloren. */
@@ -192,8 +229,11 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
           }
         }
         // Erst den Zähler, dann die Warteschlange: doppelt gesendet ist harmlos (gleiche Kennungen), verloren nicht.
-        await kv.set("device", { ...(await kv.get("device")), n: n + 1 });
-        await saveSealed(QUEUE, []);
+        // Nur die gesendeten Einträge fallen weg; was während des Sendens dazukam, bleibt für das nächste Mal.
+        await serial(async () => {
+          await kv.set("device", { ...(await kv.get("device")), n: n + 1 });
+          await saveSealed(QUEUE, (await queue()).slice(list.length));
+        });
         sent += list.length;
       }
       const pending = (await kv.get("uploads")) || [];
@@ -207,14 +247,16 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
           }
         }
         await kv.del("upload:" + upload.file);
-        await kv.set(
-          "uploads-sent",
-          [{ ...upload, sent: now() }, ...((await kv.get("uploads-sent")) || [])].slice(0, 20)
-        );
-        await kv.set(
-          "uploads",
-          ((await kv.get("uploads")) || []).filter((u) => u.file !== upload.file)
-        );
+        await serial(async () => {
+          await kv.set(
+            "uploads-sent",
+            [{ ...upload, sent: now() }, ...((await kv.get("uploads-sent")) || [])].slice(0, 20)
+          );
+          await kv.set(
+            "uploads",
+            ((await kv.get("uploads")) || []).filter((u) => u.file !== upload.file)
+          );
+        });
         sent++;
       }
       return sent;
@@ -265,16 +307,28 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       for (const [name, text] of Object.entries(cache))
         if (!applied.has(name))
           try {
-            journals.push(await openFile(key, name, text));
+            // Derselbe Rahmen wie am PC (checkJournal): ein kaputtes Journal eines anderen Handys legt die Ansicht
+            // nicht lahm, es wird nur übergangen.
+            journals.push(checkJournal(await openFile(key, name, text), name));
           } catch {
-            // fremder oder alter Schlüssel
+            // fremder oder alter Schlüssel, oder Journal passt nicht zu seinem Namen
           }
       const sentEntries = journals.flatMap((j) => j.entries.map((e) => ({ ...e, by: j.by })));
-      const itemsOf = (entries) => entries.filter((e) => e?.type === "item").map((e) => e.item);
+      // Dieselbe Prüfung wie am PC (checkItem); ein fehlerhafter Eintrag eines anderen Handys fällt nur heraus.
+      const itemsOf = (entries) =>
+        entries
+          .filter((e) => e?.type === "item")
+          .flatMap((e) => {
+            try {
+              return [checkItem(e.item)];
+            } catch {
+              return [];
+            }
+          });
       const known = new Set((overview?.cash || []).map((c) => c.id));
       const cashOf = (entries, state) =>
         entries
-          .filter((e) => e?.type === "cash" && !known.has(e.id))
+          .filter((e) => e?.type === "cash" && typeof e.date === "string" && !known.has(e.id))
           .map((e) => ({
             id: e.id,
             date: e.date,

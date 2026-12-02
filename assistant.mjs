@@ -65,7 +65,9 @@ export function remaining(limit, used, complete) {
     ? limit - used
     : null;
 }
+/** @brief Cent als Eurobetrag zum Anzeigen: 123456 → „1.234,56 €“. */
 export const euros = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+/** @brief Steuerjahr einer Quelle: das von Hand zugeordnete, sonst das erkannte. */
 export const effectiveYear = (source) => source.assignedYear || source.year;
 /** @brief Extrahiert ein mögliches Steuerjahr aus einem Dateinamen. */
 export function suggestedYear(name) {
@@ -192,6 +194,8 @@ export function blankWork() {
     factHistory: [],
     transactions: [],
     bankAccounts: [],
+    // Eigene Bezeichnungen von Konten und Gegenkonten (bank-import.mjs setAccountLabel), IBAN → Text
+    accountLabels: {},
     bankImports: [],
     bankRules: [],
     taxReturns: {},

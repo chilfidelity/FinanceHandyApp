@@ -206,6 +206,21 @@ const IN_FILE = compile([
 export function asksForExplanation(question) {
   return matches(wordsOf(question), EXPLAIN);
 }
+/** Reine Nachschlagefragen, die die Akte vollständig beantwortet (die Beispielfragen im Chat und ihre Varianten). */
+const LOOKUP = compile([
+  "wie hoch ist mein depot*",
+  "wie hoch ist unser depot*",
+  "wie hoch ist der depot*",
+  "was ist für dieses steuerjahr noch offen",
+  "was ist für dieses jahr noch offen",
+  "was ist noch offen",
+  "welche verlustvorträge sind belegt"
+]);
+/** @brief Reine Nachschlagefrage? Dann antwortet die App aus der Akte, auch wenn eine KI gewählt ist (spart Kontingent). */
+export function isLookup(question) {
+  const words = wordsOf(question);
+  return words.length <= 10 && matches(words, LOOKUP) && !matches(words, EXPLAIN);
+}
 /** @brief Geht es um etwas, das die Akte selbst beantworten kann? */
 export function refersToFile(question) {
   return (

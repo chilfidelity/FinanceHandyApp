@@ -1,6 +1,8 @@
 /** @file dom.mjs
  * @brief Kleine gemeinsame Bausteine der Fachansichten. Inhalte ausschließlich als Text.
  */
+
+/** @brief Element mit Text (nie HTML) und optionaler Klasse. */
 export function tag(name, text, cls) {
   const node = document.createElement(name);
   if (text !== undefined && text !== null) node.textContent = text;

@@ -274,7 +274,9 @@ button.danger {
 }
 .settings summary {
   font-weight: 600;
-  min-height: 32px;
+  min-height: 44px; /* Tippfläche wie die übrigen Knöpfe */
+  display: flex;
+  align-items: center;
   cursor: pointer;
 }
 .settings button {
@@ -342,7 +344,7 @@ input[type="checkbox"] {
   margin: 0.6rem 0;
 }
 .chip {
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 999px;
   padding: 0.3rem 0.9rem;
   background: var(--paper);

@@ -7,7 +7,7 @@
  * (Zusatzdaten von AES-GCM): Eine umbenannte oder vertauschte Datei lässt sich nicht öffnen.
  */
 
-export const FORMAT = "finance-handy/1";
+const FORMAT = "finance-handy/1";
 export const FOLDER = "Finanz-Handy";
 export const INBOX = "eingang";
 export const OVERVIEW = "uebersicht.enc";
