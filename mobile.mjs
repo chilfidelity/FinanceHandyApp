@@ -1,5 +1,10 @@
 /** @file mobile.mjs
- * @brief Handy-App: Übersicht, Barzahlungen, Einkaufsliste und Belege. Läuft ohne Starter von einer HTTPS-Adresse.
+ * @brief Handy-App: Übersicht (Vermögen, Investment, Haushalt, Steuer), Barzahlungen, Einkaufsliste und Belege,
+ * hinter einer App-Sperre (PIN oder Fingerabdruck). Läuft ohne Starter von einer HTTPS-Adresse.
+ *
+ * Gesperrt ist nichts gezeichnet: Die Übersicht wird erst nach dem Entsperren gelesen und angezeigt, beim Sperren
+ * wird alles wieder geleert (mobile-lock.mjs, handy-lock.mjs). Neu laden in derselben Sitzung (etwa nach der
+ * Google-Anmeldung) gilt binnen zwei Minuten nicht als Öffnen.
  *
  * Das Handy öffnet nie die Akte. Es liest die verschlüsselte Übersicht vom PC und schreibt eigene Journale und
  * Belege in den Drive-Ordner „Finanz-Handy“ (handy-phone.mjs). Ohne Netz wartet alles in der Warteschlange.
@@ -7,17 +12,21 @@
  * Skript; das Zugriffstoken gilt eine Stunde und liegt nur in diesem Browser.
  */
 import { tag, action } from "./dom.mjs";
-import { euros } from "./assistant.mjs";
+import { euros, MAX_TASK } from "./assistant.mjs";
 import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
 import { phoneEngine, photoTarget } from "./handy-phone.mjs";
+import { lockDue, lockEngine } from "./handy-lock.mjs";
 import { DriveStore } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
+import { mountOverview } from "./mobile-overview.mjs";
+import { mountLock } from "./mobile-lock.mjs";
 
 const el = (id) => document.getElementById(id);
 const TOKEN = "finanz-handy.token",
   STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
+  AWAY = "finanz-handy.zuletzt-offen",
   TABS = ["overview", "cash", "shop", "docs"];
 
 // --- Ablage im Browser: IndexedDB, ein Speicher für Schlüssel (CryptoKey) und verschlüsselte Texte.
@@ -50,7 +59,7 @@ const kv = {
 // --- Anmeldung bei Google (OAuth-Umleitung, Antwort im Adressfragment)
 // Zugangstoken und Anmeldestatus nur im Sitzungsspeicher: Er übersteht die Umleitung zu Google im selben Tab,
 // ist aber weg, sobald die App geschlossen wird. Ein Drive-Token bleibt so nicht dauerhaft auf dem Handy liegen.
-const area = (key) => (key === TOKEN || key === STATE ? globalThis.sessionStorage : globalThis.localStorage);
+const area = (key) => ([TOKEN, STATE, AWAY].includes(key) ? globalThis.sessionStorage : globalThis.localStorage);
 function stored(key) {
   try {
     return area(key).getItem(key);
@@ -114,11 +123,22 @@ function applyTheme() {
   el("theme").value = chosen;
 }
 
-const engine = phoneEngine({ store: new DriveStore({ getToken: token }), kv });
+const engine = phoneEngine({ store: new DriveStore({ getToken: token }), kv }),
+  lock = lockEngine({ kv });
 let view = null,
   tab = "overview",
   syncing = false,
-  problem = "";
+  problem = "",
+  unlocked = false,
+  hiddenAt = null,
+  refreshLock = async () => {};
+// Wer die Seite in derselben Sitzung neu lädt (etwa nach der Google-Anmeldung), war nicht weg: binnen LOCK_AFTER
+// (handy-lock.mjs) bleibt sie offen. Gemerkt wird nur der Zeitpunkt des Verlassens, nur für diesen Tab.
+{
+  const away = Number(stored(AWAY));
+  remember(AWAY, null);
+  unlocked = away > 0 && away <= Date.now() && !lockDue(away, Date.now());
+}
 
 function banner(text) {
   el("banner").textContent = text;
@@ -129,18 +149,14 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const shortDate = (date) => (/^\d{4}-\d\d-\d\d/.test(date) ? `${date.slice(8, 10)}.${date.slice(5, 7)}.` : date);
-const month = (value) => {
-  const [y, m] = String(value).split("-").map(Number);
-  return y ? new Date(y, m - 1, 1).toLocaleDateString("de-DE", { month: "long", year: "numeric" }) : "";
-};
-
+/** Zeigt einen Bereich; die Depotansicht gehört zur Übersicht (die Leiste unten bleibt dort). */
 function showTab(name) {
   tab = name;
-  for (const code of TABS) {
-    el("tab-" + code).hidden = code !== name;
-    el("nav-" + code).setAttribute("aria-pressed", String(code === name));
-  }
+  for (const code of [...TABS, "depot"]) el("tab-" + code).hidden = code !== name;
+  for (const code of TABS)
+    el("nav-" + code).setAttribute("aria-pressed", String(code === (name === "depot" ? "overview" : name)));
 }
+const overview = mountOverview(el, { show: showTab });
 
 function syncText() {
   if (!view) return "";
@@ -162,57 +178,76 @@ function syncText() {
 function drawOverview(o) {
   el("overview-empty").textContent = o
     ? ""
-    : "Noch keine Übersicht vom PC. Am PC einmal „Mit Handys abgleichen“ tippen, dann hier neu laden.";
-  el("wealth-card").hidden = el("house-card").hidden = !o;
+    : "Noch keine Übersicht vom PC. Am PC unter Einstellungen › Handy-App einmal „Mit Handys abgleichen“ tippen, dann hier neu laden.";
   el("tax-card").hidden = !o?.tax?.length;
+  overview.draw(o);
   if (!o) return;
-  el("wealth-net").textContent = euros(o.wealth.net);
-  el("wealth-kinds").replaceChildren(
-    ...o.wealth.kinds.map((k) => {
-      const row = tag("li");
-      row.append(tag("span", k.name), tag("b", euros(k.cents)));
-      return row;
-    })
-  );
-  el("wealth-note").textContent = o.wealth.missing
-    ? `Für ${o.wealth.missing} ${o.wealth.missing === 1 ? "Konto fehlt" : "Konten fehlt"} noch ein Stand.`
-    : "";
-  el("house-title").textContent = "Haushalt im " + month(o.month);
-  const spend = o.household.filter((r) => r.kind === "Ausgabe");
-  const actual = spend.reduce((s, r) => s + (r.actual || 0), 0),
-    plan = spend.reduce((s, r) => s + r.plan, 0);
-  el("house-total").textContent = `Ausgaben bisher ${euros(actual)} von geplant ${euros(plan)}`;
-  el("house-rows").replaceChildren(
-    ...spend.map((r) => {
-      const row = tag("li", null, "bar-row"),
-        head = tag("div"),
-        track = tag("div", null, "track"),
-        fill = tag("i");
-      const over = r.plan && (r.actual || 0) > r.plan;
-      head.append(
-        tag("span", r.name),
-        tag("b", (r.actual === null ? "–" : euros(r.actual)) + (r.plan ? " / " + euros(r.plan) : ""))
-      );
-      fill.style.width = Math.min(100, r.plan ? (100 * (r.actual || 0)) / r.plan : r.actual ? 100 : 0) + "%";
-      if (over) fill.className = "over";
-      track.append(fill);
-      row.append(head, track);
-      if (over) row.append(tag("small", "über Plan", "warn"));
-      return row;
-    })
-  );
+  drawTax(o);
+}
+
+// Steuer-Merkpunkte: Entwurf je Zeile und letzte Meldung überstehen das Neuzeichnen (Abgleich jede Minute).
+const drafts = new Map();
+let noteProblem = { key: "", text: "" },
+  taxShown = "";
+
+/** Steuer-Erinnerungen je Jahr und Ansicht, darunter Merkpunkte vom Handy und ein Feld „Merkpunkt hinzufügen“. */
+function drawTax(o) {
+  const notes = view?.notes || [];
+  // Nur neu zeichnen, wenn sich etwas geändert hat: sonst verlöre ein Feld beim Tippen den Fokus.
+  const shown = JSON.stringify([o.tax || [], notes, noteProblem]);
+  if (shown === taxShown) return;
+  taxShown = shown;
   el("tax-rows").replaceChildren(
     ...(o.tax || []).map((r) => {
-      const row = tag("li", null, "tax-row");
-      const who = r.who && r.who !== "Gesamtakte" ? " · " + r.who : "";
+      const row = tag("li", null, "tax-row"),
+        who = typeof r.who === "string" && r.who ? r.who : "Gesamtakte",
+        key = r.year + "|" + who;
       row.append(
-        tag("b", "Steuer " + r.year + who),
+        tag("b", "Steuer " + r.year + (who !== "Gesamtakte" ? " · " + who : "")),
         tag("span", r.status + (r.deadline ? " · Frist " + shortDate(r.deadline) + r.deadline.slice(0, 4) : ""))
       );
-      if (r.tasks.length) {
-        const tasks = tag("ul");
-        tasks.append(...r.tasks.map((t) => tag("li", t)));
-        row.append(tasks);
+      const tasks = tag("ul");
+      tasks.append(...(Array.isArray(r.tasks) ? r.tasks : []).map((t) => tag("li", t)));
+      for (const n of notes.filter((n) => n.year === r.year && n.who === who)) {
+        const line = tag("li", null, "note-pending");
+        line.append(
+          tag("span", n.text),
+          tag("small", (n.state === "wartet" ? "wartet" : "gesendet") + (n.by ? " · " + n.by : ""), "state-wait")
+        );
+        tasks.append(line);
+      }
+      if (tasks.children.length) row.append(tasks);
+      const form = tag("form", null, "note-add"),
+        label = tag("label"),
+        input = tag("input"),
+        button = tag("button", "Merken");
+      input.maxLength = MAX_TASK;
+      input.autocomplete = "off";
+      input.enterKeyHint = "done";
+      input.placeholder = "z. B. Spendenquittung suchen";
+      input.value = drafts.get(key) || "";
+      input.oninput = () => drafts.set(key, input.value);
+      label.append("Merkpunkt hinzufügen", input);
+      button.type = "submit";
+      form.append(label, button);
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        try {
+          await engine.addNote({ year: r.year, who, text: input.value });
+          drafts.delete(key);
+          noteProblem = { key: "", text: "" };
+        } catch (error) {
+          noteProblem = { key, text: error.message };
+        }
+        await draw();
+        clearTimeout(soon);
+        soon = setTimeout(sync, 800);
+      };
+      row.append(form);
+      if (noteProblem.key === key) {
+        const problem = tag("p", noteProblem.text, "error");
+        problem.setAttribute("role", "alert");
+        row.append(problem);
       }
       return row;
     })
@@ -239,7 +274,7 @@ function drawCash() {
       const text = tag("span", `${shortDate(c.date)} · ${c.name} · ${c.category}`);
       row.append(
         text,
-        tag("b", (c.kind === "Einnahme" ? "+" : "") + euros(c.cents)),
+        tag("b", (c.kind === "Einnahme" ? "+" : "") + euros(c.cents), c.kind === "Einnahme" ? "plus" : ""),
         tag(
           "small",
           c.state === "übernommen" ? "am PC" : c.state,
@@ -334,18 +369,43 @@ function drawDocs() {
   );
 }
 
+/** Leert alles, was Daten zeigt; danach steht nur noch Sperre oder Koppeln da. */
+function wipe() {
+  view = null;
+  taxShown = "";
+  overview.wipe();
+  for (const id of ["tax-rows", "cash-list", "shop-list", "shop-suggest", "doc-list"]) el(id).replaceChildren();
+  for (const id of ["device-info", "sync-state", "shop-note", "overview-empty"]) el(id).textContent = "";
+  banner("");
+}
+/** Sperrt sofort: Daten aus dem Dokument, Sperrbildschirm zeigen. */
+async function lockNow() {
+  unlocked = false;
+  hiddenAt = null;
+  remember(AWAY, null);
+  wipe();
+  await draw();
+}
+
 async function draw() {
-  const status = await engine.status();
+  const status = await engine.status(),
+    hasPin = status.paired && (await lock.hasPin()),
+    open = status.paired && hasPin && unlocked;
+  // Erst die Sperre: Ohne PIN oder gesperrt wird nichts gelesen oder gezeichnet.
   el("setup").hidden = status.paired;
-  el("tabs").hidden = !status.paired;
-  if (!status.paired) {
-    for (const code of TABS) el("tab-" + code).hidden = true;
-    fillSelect(
-      el("pair-person"),
-      CASH_SCOPES.filter((s) => s !== "Gemeinsam"),
-      true
-    );
-    el("sync-state").textContent = "";
+  el("pin-setup").hidden = !status.paired || hasPin;
+  el("lock").hidden = !status.paired || !hasPin || unlocked;
+  el("tabs").hidden = !open;
+  if (!open) {
+    for (const code of [...TABS, "depot"]) el("tab-" + code).hidden = true;
+    wipe();
+    if (!status.paired)
+      fillSelect(
+        el("pair-person"),
+        CASH_SCOPES.filter((s) => s !== "Gemeinsam"),
+        true
+      );
+    else await refreshLock();
     return;
   }
   showTab(tab);
@@ -355,6 +415,7 @@ async function draw() {
   drawShop();
   drawDocs();
   el("device-info").textContent = `Gekoppelt für ${status.by}. Gerät ${status.device}.`;
+  await refreshLock();
   el("sync-state").textContent = syncText();
   const messages = {
     Offline: "Kein Netz. Deine Einträge bleiben hier und werden gesendet, sobald du wieder online bist.",
@@ -409,6 +470,9 @@ function mount() {
     el("pair-error").textContent = "";
     try {
       await engine.pair(el("pair-code").value, el("pair-person").value);
+      // Neu gekoppelt: eine neue PIN festlegen (draw zeigt „PIN festlegen“), nichts von früher gilt.
+      await lock.reset();
+      unlocked = false;
       el("pair-code").value = "";
       tab = "overview";
       await draw();
@@ -462,25 +526,52 @@ function mount() {
     applyTheme();
   };
   el("login").onclick = login;
-  el("unpair").onclick = async () => {
-    if (
-      !confirm(
-        "Dieses Handy entkoppeln? Was noch nicht gesendet ist, geht verloren. Auf dem Drive bleibt alles liegen."
-      )
-    )
-      return;
+  /** Entkoppeln löscht Schlüssel, Daten und die Sperre des Handys; auf dem Drive bleibt alles liegen. */
+  async function unpair(question) {
+    if (!confirm(question)) return;
     await engine.unpair();
+    await lock.reset();
     remember(TOKEN, null);
-    view = null;
+    unlocked = false;
+    wipe();
     await draw();
-  };
+  }
+  el("unpair").onclick = () =>
+    unpair("Dieses Handy entkoppeln? Was noch nicht gesendet ist, geht verloren. Auf dem Drive bleibt alles liegen.");
+  refreshLock = mountLock(el, {
+    lock,
+    async unlocked() {
+      unlocked = true;
+      tab = "overview";
+      await draw();
+      sync();
+    },
+    // Die PIN lässt sich nicht umgehen: Wer sie vergessen hat, koppelt neu (die Daten liegen am PC und im Drive).
+    forget: () =>
+      unpair(
+        "PIN vergessen: Dieses Handy wird entkoppelt. Was noch nicht gesendet ist, geht verloren; alles Übrige liegt am PC und im Drive. Danach mit einem neuen Code vom PC neu koppeln und eine neue PIN festlegen."
+      )
+  });
+  el("lock-now").onclick = lockNow;
   addEventListener("online", sync);
   addEventListener("offline", () => {
     problem = "Offline";
     draw();
   });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") sync();
+  // Verlassen: Beträge verdecken, Zeitpunkt merken. Zurück nach LOCK_AFTER: erst wieder entsperren.
+  const leave = () => {
+    overview.hide();
+    if (!unlocked) return;
+    hiddenAt ??= Date.now();
+    remember(AWAY, String(hiddenAt));
+  };
+  addEventListener("pagehide", leave);
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "hidden") return leave();
+    if (unlocked && lockDue(hiddenAt, Date.now())) await lockNow();
+    hiddenAt = null;
+    remember(AWAY, null);
+    sync();
   });
   setInterval(() => document.visibilityState === "visible" && sync(), 60000);
 }

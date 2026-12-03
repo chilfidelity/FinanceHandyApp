@@ -1,35 +1,55 @@
-/* Handy-App: dieselben Farbnamen und Themen wie style.css (Grau, Hell, Dunkel). Farben nur hier festlegen. */
+/* Handy-App: dieselben Farbnamen, Werte und Themen wie style.css (Grau, Hell, Dunkel), übernommen am 03.12.2026.
+   Bei einer Änderung der Farben in style.css hier dieselben Werte eintragen (tests/handy.test.mjs vergleicht sie). */
 :root {
   --ink: #2b3038;
+  --ink-strong: #1c2026;
   --muted: #565e69;
+  --faint: #8b94a3;
   --wash: #f5f6f8;
   --paper: #ffffff;
+  --soft: #f8f9fb;
   --soft-2: #eef1f4;
   --rule: #e2e5ea;
+  --rule-strong: #c3c9d2;
   --rail: #eef0f3;
   --accent: #3b5f80;
+  --accent-soft: #e7eff7;
   --primary: #cfe0f1;
   --on-primary: #1d3954;
   --fill: #86afd6;
+  --area-tax: #9dbbe6;
+  --area-household: #f3c18e;
+  --area-depot: #97cfd6;
+  --area-crypto: #e8d384;
+  --area-files: #c9b49c;
+  --area-data: #b6bdc7;
+  --series-1: #3f7fc1;
+  --series-2: #c87524;
+  --series-3: #1f9e9a;
   --focus: #bd841d;
   --positive: #1d6b3a;
   --positive-soft: #d8ecdd;
   --negative: #8f2f2a;
+  --negative-soft: #f2d6d1;
   --warning: #7a5a0e;
   --warning-soft: #f4e6b6;
   --note-bg: #fff4dc;
   --note-border: #e8cf96;
-  --area-household: #f3c18e;
   color-scheme: light;
 }
 :root[data-theme="light"] {
   --ink: #1f2933;
+  --ink-strong: #0f1720;
   --muted: #4b5663;
+  --faint: #6b7684;
   --wash: #ffffff;
+  --soft: #ffffff;
   --soft-2: #f1f4f7;
   --rule: #e3e7ec;
+  --rule-strong: #c9d0d9;
   --rail: #f6f8fa;
   --accent: #1f5a8f;
+  --accent-soft: #e8f1fa;
   --primary: #d9e8f8;
   --on-primary: #0d2f52;
   --fill: #5a9bd4;
@@ -37,25 +57,41 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ink: #c9d1d9;
+  --ink-strong: #e6edf3;
   --muted: #9aa7b6;
+  --faint: #7d8998;
   --wash: #0a0e13;
   --paper: #11161d;
+  --soft: #0d1117;
   --soft-2: #171d26;
   --rule: #232b36;
+  --rule-strong: #3a4656;
   --rail: #0a0e13;
   --accent: #56d4dd;
+  --accent-soft: #10252c;
   --primary: #12343c;
   --on-primary: #a5f0f5;
   --fill: #2aa5b0;
-  --focus: #e3b341;
-  --positive: #7ee2a8;
-  --positive-soft: #11291c;
-  --negative: #ff9b8f;
-  --warning: #f0c86a;
-  --warning-soft: #2b2410;
-  --note-bg: #231d0d;
-  --note-border: #5c4a1c;
+  --area-tax: #5aa7e8;
   --area-household: #e3a24b;
+  --area-depot: #3cc2b5;
+  --area-crypto: #d9c24a;
+  --area-files: #b59a78;
+  --area-data: #8b98a8;
+  --focus: #ffb454;
+  --positive: #7ee787;
+  --positive-soft: #13301f;
+  --negative: #ff9d8f;
+  --negative-soft: #3a1e20;
+  --warning: #f0d063;
+  --warning-soft: #352d12;
+  --note-bg: #2a2412;
+  --note-border: #5b4a1c;
+  --heading: #56d4dd;
+  --num: #7ee787;
+  --label: #e3b341;
+  --font-display: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --font-num: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
 }
 
 * {
@@ -207,6 +243,41 @@ main {
 .rows small.warn {
   color: var(--warning);
 }
+/* Investment (nur lesen): Kopf wie eine Haushaltszeile, darunter Stand und die größten Positionen zum Aufklappen. */
+.invest-row {
+  display: block !important;
+}
+.invest-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+}
+.invest-head span {
+  font-weight: 600;
+}
+.invest-row > small {
+  display: block;
+}
+.positions {
+  margin-top: 0.2rem;
+}
+.positions summary {
+  min-height: 44px; /* Tippfläche wie die übrigen Knöpfe */
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  cursor: pointer;
+}
+.positions .rows {
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--soft-2);
+}
+.positions .rows > li {
+  padding: 0.4rem 0;
+  font-size: 0.95rem;
+}
 .tax-row {
   display: block !important;
 }
@@ -217,6 +288,30 @@ main {
 .tax-row ul {
   margin: 0.3rem 0 0;
   padding-left: 1.2rem;
+}
+.tax-row .note-pending small {
+  margin-left: 0.4rem;
+  font-size: 0.85rem;
+}
+/* Merkpunkt hinzufügen: Feld und Knopf nebeneinander, auf schmalen Handys untereinander */
+.note-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.note-add label {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-weight: 400;
+  font-size: 0.95rem;
+}
+.note-add button {
+  flex: 0 0 auto;
+}
+.tax-row .error {
+  margin: 0.3rem 0 0;
 }
 .state-done {
   color: var(--positive) !important;
@@ -458,4 +553,204 @@ input[type="checkbox"] {
 }
 [hidden] {
   display: none !important;
+}
+
+/* Farbakzente wie am PC (style.css): je Bereich eine Farbe als Strich unter der Überschrift und in der Leiste unten,
+   Karten mit farbiger Kante oben wie die Kacheln in Investment, Plus grün und Minus rot. Nur Kanten und Flächen
+   tragen die Bereichsfarbe; Text bleibt in den geprüften Text- und Bedeutungsfarben (WCAG AA in allen Themen). */
+#tab-overview,
+#nav-overview {
+  --area: var(--accent);
+}
+#tab-cash,
+#nav-cash,
+#tab-shop,
+#nav-shop {
+  --area: var(--area-household);
+}
+#tab-docs,
+#nav-docs {
+  --area: var(--area-files);
+}
+#setup {
+  --area: var(--area-data);
+}
+.tab > h1::after,
+.title-row > h1::after,
+#setup > h1::after {
+  content: "";
+  display: block;
+  width: 3.2rem;
+  height: 4px;
+  margin-top: 0.4rem;
+  border-radius: 2px;
+  background: var(--area, var(--accent));
+}
+.card {
+  border-top: 4px solid var(--kpi, var(--rule-strong));
+}
+#wealth-card {
+  --kpi: var(--accent);
+}
+#invest-card {
+  --kpi: var(--area-depot);
+}
+#house-card,
+#cash-form {
+  --kpi: var(--area-household);
+}
+#tax-card {
+  --kpi: var(--area-tax);
+}
+/* Depots wie die Kacheln am PC: Beta, Alpha, Krypto (gelb) und das Kinderdepot gestrichelt, weil es nicht mitzählt. */
+.rows > li.invest-row {
+  border-left: 4px solid var(--kpi-row, var(--rule-strong));
+  padding-left: 0.7rem;
+  margin-top: 0.4rem;
+}
+.invest-beta {
+  --kpi-row: var(--series-1);
+}
+.invest-alpha {
+  --kpi-row: var(--series-2);
+}
+.invest-krypto {
+  --kpi-row: var(--area-crypto);
+}
+.rows > li.invest-child {
+  --kpi-row: var(--series-3);
+  border-left-style: dashed;
+}
+.plus {
+  color: var(--positive);
+}
+.minus {
+  color: var(--negative);
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--primary);
+  background: color-mix(in srgb, var(--area, var(--accent)) 32%, var(--paper));
+  color: var(--ink-strong);
+  box-shadow: inset 0 4px 0 var(--area, var(--accent));
+}
+/* Nur Dunkel: Überschriften, Zahlen und Feldnamen mit den Editor-Akzenten der PC-App. */
+:root[data-theme="dark"] :is(h1, h2) {
+  color: var(--heading);
+  font-family: var(--font-display);
+}
+:root[data-theme="dark"] :is(.big, .rows > li:not(.tax-row) b) {
+  color: var(--num);
+  font-family: var(--font-num);
+}
+:root[data-theme="dark"] :is(form label:not([class]), .settings label, .choice legend) {
+  color: var(--label);
+}
+:root[data-theme="dark"] :is(.plus, .rows > li b.plus, .big.plus) {
+  color: var(--positive);
+}
+:root[data-theme="dark"] :is(.minus, .rows > li b.minus, .big.minus) {
+  color: var(--negative);
+}
+
+/* Übersicht: Beträge verdecken (mobile-overview.mjs), Depotansicht, Haushalt mit Rest, App-Sperre */
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+}
+.reveal {
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0.3rem 1rem;
+  background: var(--paper);
+  border-color: var(--rule-strong);
+}
+.reveal[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  font-weight: 700;
+}
+.reveal[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+.house-rest {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0.1rem 0 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+button.link {
+  min-height: 44px;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.back {
+  min-height: 44px;
+  margin: 0.2rem 0 0.2rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  background: var(--paper);
+  border-color: var(--rule-strong);
+}
+button.wide {
+  display: block;
+  width: 100%;
+  margin: 0.4rem 0;
+}
+#tab-depot {
+  --area: var(--area-depot);
+}
+.depot-card {
+  --kpi: var(--area-depot);
+}
+.rows small .plus,
+.rows small .minus {
+  font-weight: 600;
+}
+.settings h2.sub {
+  font-size: 1rem;
+  margin: 1.2rem 0 0.6rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--rule);
+}
+.settings form button {
+  margin-top: 0;
+}
+#lock,
+#pin-setup {
+  --area: var(--area-data);
+}
+#lock > h1::after,
+#pin-setup > h1::after {
+  content: "";
+  display: block;
+  width: 3.2rem;
+  height: 4px;
+  margin-top: 0.4rem;
+  border-radius: 2px;
+  background: var(--area);
+}
+
+/* Überzogen (Rest negativ) und Plus/Minus auch in den kleinen Zeilen in Bedeutungsfarbe, Balken rot. */
+.rows small.minus,
+.rows small .minus {
+  color: var(--negative);
+  font-weight: 600;
+}
+.rows small .plus {
+  color: var(--positive);
+}
+.house-rest.minus,
+.track i.over {
+  color: var(--negative);
+}
+.track i.over {
+  background: var(--negative);
 }

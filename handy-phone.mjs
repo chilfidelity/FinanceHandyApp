@@ -26,6 +26,7 @@ import {
 } from "./handy-sync.mjs";
 import { addText, changeItem, checkItem, mergeItems, monotonicClock } from "./shopping.mjs";
 import { checkCash } from "./cash.mjs";
+import { checkTaskText } from "./assistant.mjs";
 
 const QUEUE = "lokal:warteschlange",
   CACHE = "lokal:journale";
@@ -49,6 +50,99 @@ export function photoTarget({ type, size, width, height }, edge = PHOTO_EDGE) {
   if (!(longest > 0)) return null;
   const scale = Math.min(1, edge / longest);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+const INVEST_DEPOTS = 8,
+  INVEST_POSITIONS = 60,
+  BOOKINGS = 15;
+const cents = (v) => (Number.isSafeInteger(v) ? v : null),
+  clean = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : ""),
+  day = (v) => (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v) ? v.slice(0, 10) : "");
+function investDepot(d, name = clean(d?.name, 40)) {
+  const value = cents(d?.value);
+  if (value === null || !name) return null;
+  const positions = (Array.isArray(d.positions) ? d.positions : []).slice(0, INVEST_POSITIONS).flatMap((p) => {
+    const worth = cents(p?.value),
+      label = clean(p?.name, 80);
+    return worth === null || !label
+      ? []
+      : [
+          {
+            name: label,
+            value: worth,
+            share: Number.isFinite(p.share) ? Math.min(1, Math.max(0, p.share)) : null,
+            gain: cents(p.gain) // erst ab Fassung 3 der Übersicht, sonst null
+          }
+        ];
+  });
+  return { name, value, asOf: day(d.asOf), positions };
+}
+
+/**
+ * @brief Haushalt aus der Übersicht vom PC, geprüft für die Anzeige: je Gruppe Plan, Ist und Rest (Plan − Ist,
+ * negativ = überzogen), Summen für Ausgaben und Einnahmen und die letzten Buchungen (null bei einer Übersicht vor
+ * Fassung 3). Unlesbare Zeilen fallen einzeln weg.
+ * @return {month, rows: [{kind, name, plan, actual, rest}], spend: {plan, actual, rest}, income: {plan, actual},
+ *   bookings: [{date, name, cents, kind, group}] oder null}
+ */
+export function householdOf(overview) {
+  const rows = (Array.isArray(overview?.household) ? overview.household : []).flatMap((r) => {
+    const plan = cents(r?.plan) ?? 0,
+      actual = cents(r?.actual),
+      name = clean(r?.name, 60);
+    if (!name || !["Ausgabe", "Einnahme"].includes(r.kind)) return [];
+    return [{ kind: r.kind, name, plan, actual, rest: plan ? plan - (actual || 0) : null }];
+  });
+  const sum = (kind, key) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + (r[key] || 0), 0);
+  const spend = { plan: sum("Ausgabe", "plan"), actual: sum("Ausgabe", "actual") };
+  const bookings = Array.isArray(overview?.bookings)
+    ? overview.bookings.slice(0, BOOKINGS).flatMap((b) => {
+        const amount = cents(b?.cents),
+          date = day(b?.date);
+        return amount === null || !date
+          ? []
+          : [
+              {
+                date,
+                name: clean(b.name, 40) || "Buchung",
+                cents: amount,
+                kind: b.kind === "Einnahme" ? "Einnahme" : "Ausgabe",
+                group: clean(b.group, 60)
+              }
+            ];
+      })
+    : null;
+  return {
+    month: typeof overview?.month === "string" ? overview.month : "",
+    rows,
+    spend: { ...spend, rest: spend.plan - spend.actual },
+    income: { plan: sum("Einnahme", "plan"), actual: sum("Einnahme", "actual") },
+    bookings
+  };
+}
+
+/**
+ * @brief Investment aus der Übersicht vom PC, geprüft für die Anzeige auf dem Handy.
+ * Eine ältere Übersicht ohne Investment ergibt null (das Handy zeigt dann einen Hinweis); unlesbare Teile fallen
+ * einzeln weg, statt die Ansicht abstürzen zu lassen. Unbekannte neue Felder werden übergangen.
+ * @return null oder {total (Cent oder null), depots, crypto (oder null), children: [{…, counted}], otherCurrency}
+ */
+export function investmentOf(overview) {
+  const raw = overview?.investment;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const list = (v) => (Array.isArray(v) ? v : []).slice(0, INVEST_DEPOTS);
+  return {
+    total: cents(raw.total),
+    depots: list(raw.depots)
+      .map((d) => investDepot(d))
+      .filter(Boolean),
+    crypto: raw.crypto && typeof raw.crypto === "object" ? investDepot(raw.crypto, "Krypto") : null,
+    children: list(raw.children).flatMap((c) => {
+      const d = investDepot(c);
+      return d ? [{ ...d, counted: c.counted === true }] : [];
+    }),
+    otherCurrency: clean(raw.otherCurrency, 8)
+  };
 }
 
 /** Fehler, den die Oberfläche als eigenen Zustand zeigt (offline, Anmeldung nötig, schon vorhanden). */
@@ -150,6 +244,24 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
         note: input.note || ""
       });
       return entry;
+    },
+    /**
+     * Merkt einen Steuer-Merkpunkt für ein Jahr und eine Steueransicht vor (who: "Gesamtakte" oder Person). Geprüft wie
+     * ein Prüfpunkt am PC (checkTaskText); der PC prüft beim Übernehmen noch einmal, auch auf Doppelte.
+     */
+    async addNote({ year, who, text }) {
+      const { device } = await secrets();
+      const task = checkTaskText(year, text),
+        scope = clean(who, 40) || "Gesamtakte",
+        view = await engine.view(),
+        same = (y, w, t) => y === task.year && w === scope && t === task.text;
+      if (
+        view.notes.some((n) => same(n.year, n.who, n.text)) ||
+        (view.overview?.tax || []).some((r) => (r.tasks || []).some((t) => same(r.year, r.who || "Gesamtakte", t)))
+      )
+        throw new Error("Diesen Prüfpunkt gibt es schon.");
+      await push({ type: "task", id: newId(device), year: task.year, who: scope, text: task.text });
+      return task;
     },
     /** Einkaufsliste ändern: add (text), check, uncheck, remove (id). Gibt eine Meldung zurück. */
     async shop(action, value) {
@@ -295,7 +407,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     },
     /**
      * Was das Handy zeigt: Übersicht, zusammengeführte Einkaufsliste, Barzahlungen mit Zustand.
-     * @return {overview, items, cash: [{…, state: wartet|gesendet|übernommen}], waiting, uploads}
+     * @return {overview, notes: [{year, who, text, state}], items, cash: [{…, state: wartet|gesendet|übernommen}],
+     *   waiting, uploads}
      */
     async view() {
       const overview = await engine.overview(),
@@ -340,8 +453,21 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
             by: e.by,
             state
           }));
+      // Steuer-Merkpunkte, die der PC noch nicht übernommen hat (danach stehen sie in der Übersicht).
+      const notesOf = (entries, state) =>
+        entries
+          .filter((e) => e?.type === "task" && typeof e.year === "string" && typeof e.text === "string")
+          .map((e) => ({
+            id: e.id,
+            year: e.year,
+            who: typeof e.who === "string" && e.who ? e.who : "Gesamtakte",
+            text: e.text,
+            by: e.by,
+            state
+          }));
       return {
         overview,
+        notes: [...notesOf(list, "wartet"), ...notesOf(sentEntries, "gesendet")],
         items: mergeItems(overview?.shopping || [], itemsOf(sentEntries), itemsOf(list)),
         cash: [
           ...cashOf(list, "wartet"),

@@ -36,6 +36,38 @@ export function yearTasks(work, year) {
   });
   return [...tasks, ...reviewTasks(work, year)];
 }
+/** Längster Prüfpunkt in Zeichen: am PC, im Chat (aufgabe_anlegen) und als Merkpunkt vom Handy gleich. */
+export const MAX_TASK = 400;
+const REDACTED = /\[(?:IBAN|Nr\.|Steuernummer|Steuer-ID|E-Mail|Telefon|Kartennummer)\]/;
+/**
+ * @brief Prüft Steuerjahr und Text eines neuen Prüfpunkts ohne Akte: Jahr 19xx oder 20xx, 1 bis 400 Zeichen, keine
+ * geschwärzte Stelle (etwa „[IBAN]“ aus einer KI-Antwort). Läuft auch auf dem Handy vor dem Senden.
+ * @return {year, text} bereinigt; wirft mit einer lesbaren Meldung
+ */
+export function checkTaskText(year, text) {
+  const y = String(year ?? ""),
+    value = typeof text === "string" ? text.trim() : "";
+  if (!/^(?:19|20)\d\d$/.test(y)) throw new Error("Bitte ein Steuerjahr nennen.");
+  if (!value || value.length > MAX_TASK) throw new Error(`Prüfpunkt: bitte 1 bis ${MAX_TASK} Zeichen.`);
+  if (REDACTED.test(value)) throw new Error("Der Prüfpunkt enthält eine geschwärzte Stelle. Bitte ohne sie eingeben.");
+  return { year: y, text: value };
+}
+/**
+ * @brief Prüft einen neuen Prüfpunkt gegen die Akte (Jahr, Text, keine Doppelten), ohne zu speichern. Dieselbe
+ * Prüfung von Hand am PC, im Chat (aufgabe_anlegen) und bei Merkpunkten vom Handy (handy-exchange.mjs).
+ * @return {year, text}
+ */
+export function checkTask(work, year, text) {
+  const task = checkTaskText(year, text);
+  if (yearTasks(work, task.year).some((t) => t.text === task.text)) throw new Error("Diesen Prüfpunkt gibt es schon.");
+  return task;
+}
+/** @brief Legt einen Prüfpunkt nach checkTask an. @return {year, text} */
+export function addTask(work, year, text) {
+  const task = checkTask(work, year, text);
+  work.notes.push(task);
+  return task;
+}
 /** Abweichungen aus dem Abgleich (abgeleitet von tax-compare.mjs), gefiltert auf die Steueransicht. */
 function reviewTasks(work, year) {
   const review = work.taxReviews?.[year],

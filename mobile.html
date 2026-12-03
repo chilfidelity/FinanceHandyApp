@@ -20,7 +20,7 @@
   <body>
     <header class="top">
       <img src="favicon.svg" width="28" height="28" alt="" />
-      <b>Finance<span class="dot">.</span></b>
+      <b>Finance<span class="dot" aria-hidden="true">.</span></b>
       <span id="sync-state" class="sync-state" role="status" aria-live="polite"></span>
     </header>
     <p id="banner" class="banner" role="alert" hidden></p>
@@ -28,7 +28,7 @@
       <section id="setup" hidden>
         <h1>Handy koppeln</h1>
         <p>
-          Am PC unter <b>Haushalt › Handy</b> auf <b>Handy koppeln</b> tippen. Dort steht ein Code aus 13 Gruppen. Tippe
+          Am PC unter <b>Einstellungen › Handy-App</b> auf <b>Handy koppeln</b> tippen. Dort steht ein Code aus 13 Gruppen. Tippe
           ihn hier ein. Danach liest dieses Handy deine Übersicht und kann Einträge schicken.
         </p>
         <form id="pair-form">
@@ -45,8 +45,54 @@
         <p id="pair-error" class="error" role="alert"></p>
       </section>
 
+      <!-- App-Sperre (mobile-lock.mjs): Solange sie steht, ist keine Übersicht gezeichnet. -->
+      <section id="pin-setup" hidden>
+        <h1>PIN festlegen</h1>
+        <p>
+          Die App fragt beim Öffnen und nach zwei Minuten im Hintergrund nach dieser PIN (4 bis 8 Ziffern). Später kannst
+          du in den Einstellungen auch den Fingerabdruck einrichten.
+        </p>
+        <form id="pin-setup-form">
+          <label
+            >Neue PIN
+            <input id="pin-new" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />
+          </label>
+          <label
+            >PIN wiederholen
+            <input id="pin-repeat" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />
+          </label>
+          <button type="submit" class="primary">PIN speichern</button>
+        </form>
+        <p id="pin-setup-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="lock" hidden>
+        <h1>Gesperrt</h1>
+        <p>Gib deine PIN ein, um die Finanz-App zu öffnen.</p>
+        <form id="unlock-form">
+          <label
+            >PIN
+            <input id="unlock-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />
+          </label>
+          <button type="submit" class="primary">Entsperren</button>
+        </form>
+        <button id="unlock-finger" type="button" class="wide" hidden>Mit Fingerabdruck entsperren</button>
+        <p id="unlock-error" class="error" role="alert"></p>
+        <details class="card settings">
+          <summary>PIN vergessen?</summary>
+          <p>
+            Die PIN lässt sich nicht zurücksetzen oder umgehen. Du kannst dieses Handy entkoppeln und mit einem neuen
+            Code vom PC neu koppeln. Deine Daten liegen am PC und im Drive; nur noch nicht Gesendetes geht verloren.
+          </p>
+          <button id="unlock-forgot" type="button" class="danger">Entkoppeln und neu koppeln</button>
+        </details>
+      </section>
+
       <section id="tab-overview" class="tab" hidden>
-        <h1>Übersicht</h1>
+        <div class="title-row">
+          <h1>Übersicht</h1>
+          <button id="reveal" type="button" class="reveal" aria-pressed="false" hidden>Beträge zeigen</button>
+        </div>
         <p id="overview-empty" class="muted"></p>
         <article id="wealth-card" class="card" hidden>
           <h2>Vermögen</h2>
@@ -54,10 +100,22 @@
           <ul id="wealth-kinds" class="rows"></ul>
           <p id="wealth-note" class="muted"></p>
         </article>
+        <article id="invest-card" class="card" hidden>
+          <h2>Investment</h2>
+          <p class="big" id="invest-total"></p>
+          <p id="invest-sum" class="muted"></p>
+          <ul id="invest-rows" class="rows"></ul>
+          <p id="invest-note" class="muted"></p>
+        </article>
         <article id="house-card" class="card" hidden>
           <h2 id="house-title">Haushalt</h2>
+          <p id="house-rest" class="house-rest"></p>
           <p id="house-total" class="muted"></p>
           <ul id="house-rows" class="rows"></ul>
+          <details id="house-bookings-box" class="positions" hidden>
+            <summary>Letzte Buchungen</summary>
+            <ul id="house-bookings" class="rows"></ul>
+          </details>
         </article>
         <article id="tax-card" class="card" hidden>
           <h2>Steuer: Erinnerungen</h2>
@@ -77,8 +135,43 @@
           </label>
           <p id="device-info" class="muted"></p>
           <button id="login" type="button">Bei Google anmelden</button>
+          <h2 class="sub">App-Sperre</h2>
+          <form id="pin-change-form">
+            <label
+              >Neue PIN
+              <input id="pin-change" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />
+            </label>
+            <label
+              >Neue PIN wiederholen
+              <input
+                id="pin-change-repeat"
+                type="password"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="8"
+                pattern="[0-9]*"
+              />
+            </label>
+            <button type="submit">PIN ändern</button>
+          </form>
+          <p id="pin-change-note" class="ok" role="status"></p>
+          <button id="finger-enroll" type="button" hidden>Fingerabdruck einrichten</button>
+          <button id="finger-forget" type="button" hidden>Fingerabdruck entfernen</button>
+          <button id="lock-now" type="button">Jetzt sperren</button>
           <button id="unpair" type="button" class="danger">Handy entkoppeln</button>
         </details>
+      </section>
+
+      <!-- Depotansicht (mobile-overview.mjs): je Depot alle Positionen, nur lesen. -->
+      <section id="tab-depot" class="tab" hidden>
+        <button id="depot-back" type="button" class="back">← Übersicht</button>
+        <h1 id="depot-title">Depot</h1>
+        <p id="depot-meta" class="muted"></p>
+        <article class="card depot-card">
+          <p class="big" id="depot-total"></p>
+          <ul id="depot-rows" class="rows"></ul>
+        </article>
+        <p class="muted">Nur lesen. Werte und Stand kommen vom PC; G/V steht da, wo der PC sie kennt.</p>
       </section>
 
       <section id="tab-cash" class="tab" hidden>

@@ -1,7 +1,7 @@
 {
   "name": "Finanz-Handy",
   "short_name": "Finanzen",
-  "description": "Überblick, Barzahlungen, Einkaufsliste und Belege für die Finance App",
+  "description": "Überblick mit Investment, Barzahlungen, Einkaufsliste und Belege für die Finance App",
   "lang": "de",
   "start_url": "mobile.html",
   "scope": "./",
