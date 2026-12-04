@@ -27,7 +27,11 @@ const TOKEN = "finanz-handy.token",
   STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
   AWAY = "finanz-handy.zuletzt-offen",
-  TABS = ["overview", "cash", "shop", "docs"];
+  // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, die Depotansicht
+  // gehört zur Übersicht, Einstellungen sind ein eigener Tab statt eines Kastens auf der Übersicht.
+  PANELS = ["overview", "depot", "cash", "docs", "shop", "settings"],
+  NAV = { overview: ["overview", "depot"], add: ["cash", "docs"], shop: ["shop"], settings: ["settings"] };
+let lastAdd = "cash";
 
 // --- Ablage im Browser: IndexedDB, ein Speicher für Schlüssel (CryptoKey) und verschlüsselte Texte.
 function openDb() {
@@ -152,9 +156,13 @@ const shortDate = (date) => (/^\d{4}-\d\d-\d\d/.test(date) ? `${date.slice(8, 10
 /** Zeigt einen Bereich; die Depotansicht gehört zur Übersicht (die Leiste unten bleibt dort). */
 function showTab(name) {
   tab = name;
-  for (const code of [...TABS, "depot"]) el("tab-" + code).hidden = code !== name;
-  for (const code of TABS)
-    el("nav-" + code).setAttribute("aria-pressed", String(code === (name === "depot" ? "overview" : name)));
+  for (const code of PANELS) el("tab-" + code).hidden = code !== name;
+  for (const [nav, panels] of Object.entries(NAV))
+    el("nav-" + nav).setAttribute("aria-pressed", String(panels.includes(name)));
+  const adding = NAV.add.includes(name);
+  if (adding) lastAdd = name;
+  el("add-switch").hidden = !adding;
+  for (const code of NAV.add) el("to-" + code).setAttribute("aria-pressed", String(code === name));
 }
 const overview = mountOverview(el, { show: showTab });
 
@@ -397,7 +405,8 @@ async function draw() {
   el("lock").hidden = !status.paired || !hasPin || unlocked;
   el("tabs").hidden = !open;
   if (!open) {
-    for (const code of [...TABS, "depot"]) el("tab-" + code).hidden = true;
+    for (const code of PANELS) el("tab-" + code).hidden = true;
+    el("add-switch").hidden = true;
     wipe();
     if (!status.paired)
       fillSelect(
@@ -419,7 +428,7 @@ async function draw() {
   el("sync-state").textContent = syncText();
   const messages = {
     Offline: "Kein Netz. Deine Einträge bleiben hier und werden gesendet, sobald du wieder online bist.",
-    AuthNeeded: "Für den Abgleich mit Drive bitte bei Google anmelden (Einstellungen in der Übersicht).",
+    AuthNeeded: "Für den Abgleich mit Drive bitte bei Google anmelden: unten auf „Einstellungen“ tippen.",
     Forbidden: "Google erlaubt den Zugriff auf den Ordner „Finanz-Handy“ nicht. Ist er für dieses Konto freigegeben?",
     NoFolder:
       "Der Ordner „Finanz-Handy“ ist in deinem Drive nicht zu sehen. Am PC einmal abgleichen bzw. den Ordner freigeben.",
@@ -427,8 +436,6 @@ async function draw() {
   };
   banner(messages[problem] || "");
   el("login").hidden = problem !== "AuthNeeded" && Boolean(token());
-  // Anmeldung nötig: die Einstellungen mit dem Knopf „Bei Google anmelden“ gleich aufgeklappt zeigen.
-  if (problem === "AuthNeeded") el("login").closest("details").open = true;
 }
 
 /** Senden und holen. Fehler werden zum sichtbaren Zustand, nichts geht verloren. */
@@ -464,7 +471,11 @@ async function write(run) {
 }
 
 function mount() {
-  for (const code of TABS) el("nav-" + code).onclick = () => showTab(code);
+  el("nav-overview").onclick = () => showTab("overview");
+  el("nav-add").onclick = () => showTab(lastAdd);
+  el("nav-shop").onclick = () => showTab("shop");
+  el("nav-settings").onclick = () => showTab("settings");
+  for (const code of NAV.add) el("to-" + code).onclick = () => showTab(code);
   el("pair-form").onsubmit = async (event) => {
     event.preventDefault();
     el("pair-error").textContent = "";

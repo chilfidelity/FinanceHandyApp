@@ -122,10 +122,15 @@
           <p class="muted">Nur zum Erinnern. Die Steuer machst du am PC.</p>
           <ul id="tax-rows" class="rows"></ul>
         </article>
-        <details class="card settings">
-          <summary>Einstellungen</summary>
+      </section>
+
+      <!-- Einstellungen (seit 04.12.2026 eigener Tab, vorher ein Kasten unten auf der Übersicht). -->
+      <section id="tab-settings" class="tab settings" hidden>
+        <h1>Einstellungen</h1>
+        <article class="card">
+          <h2>Darstellung</h2>
           <label
-            >Darstellung
+            >Farbthema
             <select id="theme">
               <option value="">Wie das Handy</option>
               <option value="gray">Grau</option>
@@ -133,9 +138,15 @@
               <option value="dark">Dunkel</option>
             </select>
           </label>
+        </article>
+        <article class="card">
+          <h2>Gerät und Abgleich</h2>
           <p id="device-info" class="muted"></p>
+          <p class="muted">Der Abgleich läuft über Google Drive, auch wenn der PC aus ist.</p>
           <button id="login" type="button">Bei Google anmelden</button>
-          <h2 class="sub">App-Sperre</h2>
+        </article>
+        <article class="card">
+          <h2>App-Sperre</h2>
           <form id="pin-change-form">
             <label
               >Neue PIN
@@ -158,8 +169,12 @@
           <button id="finger-enroll" type="button" hidden>Fingerabdruck einrichten</button>
           <button id="finger-forget" type="button" hidden>Fingerabdruck entfernen</button>
           <button id="lock-now" type="button">Jetzt sperren</button>
+        </article>
+        <article class="card">
+          <h2>Handy entkoppeln</h2>
+          <p class="muted">Danach braucht dieses Handy einen neuen Code vom PC. Noch nicht Gesendetes geht verloren.</p>
           <button id="unpair" type="button" class="danger">Handy entkoppeln</button>
-        </details>
+        </article>
       </section>
 
       <!-- Depotansicht (mobile-overview.mjs): je Depot alle Positionen, nur lesen. -->
@@ -174,6 +189,11 @@
         <p class="muted">Nur lesen. Werte und Stand kommen vom PC; G/V steht da, wo der PC sie kennt.</p>
       </section>
 
+      <!-- „Erfassen“: Bar bezahlt und Beleg in einem Tab, der Schalter wählt. -->
+      <nav id="add-switch" class="seg" aria-label="Erfassen" hidden>
+        <button id="to-cash" type="button" aria-pressed="true">Bar bezahlt</button
+        ><button id="to-docs" type="button" aria-pressed="false">Beleg</button>
+      </nav>
       <section id="tab-cash" class="tab" hidden>
         <h1>Bar bezahlt</h1>
         <form id="cash-form" class="card">
@@ -241,9 +261,9 @@
     </main>
     <nav id="tabs" class="tabs" aria-label="Bereiche" hidden>
       <button id="nav-overview" type="button" aria-pressed="true"><span aria-hidden="true">◎</span>Übersicht</button>
-      <button id="nav-cash" type="button" aria-pressed="false"><span aria-hidden="true">€</span>Bar bezahlt</button>
+      <button id="nav-add" type="button" aria-pressed="false"><span aria-hidden="true">＋</span>Erfassen</button>
       <button id="nav-shop" type="button" aria-pressed="false"><span aria-hidden="true">✓</span>Einkauf</button>
-      <button id="nav-docs" type="button" aria-pressed="false"><span aria-hidden="true">⎙</span>Belege</button>
+      <button id="nav-settings" type="button" aria-pressed="false"><span aria-hidden="true">⚙</span>Einstellungen</button>
     </nav>
   </body>
 </html>

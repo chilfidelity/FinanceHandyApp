@@ -1,20 +1,20 @@
 /* Handy-App: dieselben Farbnamen, Werte und Themen wie style.css (Grau, Hell, Dunkel), übernommen am 03.12.2026.
    Bei einer Änderung der Farben in style.css hier dieselben Werte eintragen (tests/handy.test.mjs vergleicht sie). */
 :root {
-  --ink: #2b3038;
+  --ink: #23282f;
   --ink-strong: #1c2026;
-  --muted: #4b525c;
-  --faint: #6f7886;
-  --wash: #d5dae1;
-  --paper: #eceff3;
-  --soft: #e3e7ec;
-  --soft-2: #d9dee5;
-  --rule: #c4cbd4;
-  --rule-strong: #9ea7b3;
-  --rail: #cdd3db;
+  --muted: #3d434c;
+  --faint: #5b6370;
+  --wash: #c3c9d1;
+  --paper: #dce0e5;
+  --soft: #d2d7dd;
+  --soft-2: #c8ced6;
+  --rule: #b2bac4;
+  --rule-strong: #8a94a1;
+  --rail: #bbc2cb;
   --accent: #3b5f80;
-  --accent-soft: #dae4ef;
-  --primary: #c3d6ea;
+  --accent-soft: #c8d5e3;
+  --primary: #b1c7de;
   --on-primary: #1d3954;
   --fill: #86afd6;
   --area-tax: #9dbbe6;
@@ -27,11 +27,11 @@
   --series-2: #c87524;
   --series-3: #1f9e9a;
   --focus: #bd841d;
-  --positive: #1d6b3a;
+  --positive: #175c31;
   --positive-soft: #d8ecdd;
   --negative: #8f2f2a;
   --negative-soft: #f2d6d1;
-  --warning: #7a5a0e;
+  --warning: #6a4d0a;
   --warning-soft: #f4e6b6;
   --note-bg: #fff4dc;
   --note-border: #e8cf96;
@@ -564,13 +564,13 @@ input[type="checkbox"] {
   --area: var(--accent);
 }
 #tab-cash,
-#nav-cash,
+#nav-add,
+#add-switch,
 #tab-shop,
 #nav-shop {
   --area: var(--area-household);
 }
-#tab-docs,
-#nav-docs {
+#tab-docs {
   --area: var(--area-files);
 }
 #setup {
@@ -754,4 +754,38 @@ button.wide {
 }
 .track i.over {
   background: var(--negative);
+}
+
+/* Erfassen-Schalter (Bar bezahlt | Beleg) und Einstellungen als eigener Tab (04.12.2026) */
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.25rem;
+  margin: 0 0 0.8rem;
+  border-radius: 12px;
+  background: var(--soft-2);
+}
+.seg button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink-strong);
+  box-shadow: 0 1px 3px var(--shadow, #0002);
+}
+#tab-settings {
+  --area: var(--muted);
+}
+#tab-settings .card h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.6rem;
+}
+#tab-settings .card + .card {
+  margin-top: 0.8rem;
 }
