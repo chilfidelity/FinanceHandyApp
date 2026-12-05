@@ -83,7 +83,14 @@ const kv = {
 // --- Anmeldung bei Google (OAuth-Umleitung, Antwort im Adressfragment)
 // Zugangstoken und Anmeldestatus nur im Sitzungsspeicher: Er übersteht die Umleitung zu Google im selben Tab,
 // ist aber weg, sobald die App geschlossen wird. Ein Drive-Token bleibt so nicht dauerhaft auf dem Handy liegen.
-const area = (key) => ([TOKEN, STATE, AWAY].includes(key) ? globalThis.sessionStorage : globalThis.localStorage);
+// Damit das Handy nicht bei jedem Öffnen und nach jeder Stunde neu fragt: Wer schon angemeldet war (SIGNED, dauerhaft,
+// nur ein Merker ohne Token), bekommt beim Öffnen still ein neues Token (Google prompt=none, keine Eingabe). Klappt das
+// nicht, bleibt der Knopf „Bei Google anmelden“. RENEWED verhindert Schleifen: höchstens ein stiller Versuch je 10 Minuten.
+const SIGNED = "finanz-handy.google-angemeldet",
+  RENEWED = "finanz-handy.google-still",
+  SILENT_PAUSE = 10 * 60 * 1000;
+const area = (key) =>
+  [TOKEN, STATE, AWAY, RENEWED].includes(key) ? globalThis.sessionStorage : globalThis.localStorage;
 function stored(key) {
   try {
     return area(key).getItem(key);
@@ -104,12 +111,28 @@ function readRedirect() {
     expected = stored(STATE);
   history.replaceState(null, "", location.pathname + location.search);
   remember(STATE, null);
-  if (params.get("error")) return "Die Anmeldung bei Google wurde abgebrochen.";
+  // Stiller Versuch abgelehnt (etwa bei Google abgemeldet): kein Fehler, nur der Knopf zum Anmelden.
+  const silent = expected?.startsWith("still-");
+  if (params.get("error")) return silent ? "" : "Die Anmeldung bei Google wurde abgebrochen.";
   if (!expected || params.get("state") !== expected)
     return "Die Anmeldung ließ sich nicht bestätigen. Bitte noch einmal.";
   const seconds = Number(params.get("expires_in")) || 3600;
   remember(TOKEN, JSON.stringify({ token: params.get("access_token"), until: Date.now() + (seconds - 60) * 1000 }));
+  remember(SIGNED, "1");
   return "";
+}
+/**
+ * @brief Holt still ein neues Token, wenn das Handy schon angemeldet war und keines mehr gilt.
+ * @return true, wenn die Seite dafür kurz zu Google wechselt
+ */
+function renewSilently() {
+  if (!GOOGLE_CLIENT_ID || token() || stored(SIGNED) !== "1" || !navigator.onLine) return false;
+  // Nicht mitten im Tippen wegleiten.
+  if (document.activeElement?.matches?.("input, textarea, select")) return false;
+  if (Date.now() - Number(stored(RENEWED) || 0) < SILENT_PAUSE) return false;
+  remember(RENEWED, String(Date.now()));
+  login({ silent: true });
+  return true;
 }
 function token() {
   try {
@@ -119,12 +142,14 @@ function token() {
     return "";
   }
 }
-function login() {
+function login({ silent = false } = {}) {
   if (!GOOGLE_CLIENT_ID) {
     banner("Die Anmeldung ist noch nicht eingerichtet (Google-Client-ID fehlt, siehe docs/HANDY.md).");
     return;
   }
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const state =
+    (silent ? "still-" : "") +
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   remember(STATE, state);
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
@@ -132,6 +157,7 @@ function login() {
     response_type: "token",
     scope: DRIVE_SCOPE,
     include_granted_scopes: "true",
+    ...(silent ? { prompt: "none" } : {}),
     state
   });
   location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + params);
@@ -647,7 +673,7 @@ function mount() {
     remember(THEME, el("theme").value || null);
     applyTheme();
   };
-  el("login").onclick = login;
+  el("login").onclick = () => login();
   mountAsk();
   /** Entkoppeln löscht Schlüssel, Daten und die Sperre des Handys; auf dem Drive bleibt alles liegen. */
   async function unpair(question) {
@@ -656,6 +682,7 @@ function mount() {
     await saveKey(kv, "");
     await lock.reset();
     remember(TOKEN, null);
+    remember(SIGNED, null);
     unlocked = false;
     wipe();
     await draw();
@@ -695,6 +722,8 @@ function mount() {
     if (unlocked && lockDue(hiddenAt, Date.now())) await lockNow();
     hiddenAt = null;
     remember(AWAY, null);
+    // Token nach einer Stunde abgelaufen: still erneuern statt „bitte anmelden“ (merkt sich den Weggang wie beim Verlassen).
+    if (renewSilently()) return leave();
     sync();
   });
   setInterval(() => document.visibilityState === "visible" && sync(), 60000);
@@ -702,6 +731,8 @@ function mount() {
 
 async function start() {
   const message = readRedirect();
+  // Geöffnet ohne gültiges Token, aber schon einmal angemeldet: erst still bei Google holen.
+  if (!message && renewSilently()) return;
   applyTheme();
   mount();
   await draw();

@@ -4,16 +4,16 @@
   --ink: #23282f;
   --ink-strong: #1c2026;
   --muted: #3d434c;
-  --faint: #5b6370;
-  --wash: #c3c9d1;
-  --paper: #dce0e5;
-  --soft: #d2d7dd;
-  --soft-2: #c8ced6;
-  --rule: #b2bac4;
-  --rule-strong: #8a94a1;
-  --rail: #bbc2cb;
+  --faint: #4b535e;
+  --wash: #bcc3cb;
+  --paper: #f4f6f8;
+  --soft: #e8ecf0;
+  --soft-2: #dde3e9;
+  --rule: #c5ccd5;
+  --rule-strong: #8d97a4;
+  --rail: #c9d0d8;
   --accent: #3b5f80;
-  --accent-soft: #c8d5e3;
+  --accent-soft: #dae6f2;
   --primary: #b1c7de;
   --on-primary: #1d3954;
   --fill: #86afd6;
@@ -589,6 +589,14 @@ input[type="checkbox"] {
 }
 .card {
   border-top: 4px solid var(--kpi, var(--rule-strong));
+}
+/* Grau (Philipp, 05.12.2026): grauer Hintergrund, Kästen hell mit pastellfarbenem Rahmen in der Bereichsfarbe */
+:root:not([data-theme]) .card {
+  border-color: color-mix(in srgb, var(--kpi, var(--area, var(--rule-strong))) 60%, var(--paper));
+  border-width: 1.5px;
+  border-top-width: 4px;
+  border-top-color: var(--kpi, var(--rule-strong));
+  box-shadow: 0 1px 3px rgb(30 40 55 / 0.14);
 }
 #wealth-card {
   --kpi: var(--accent);
