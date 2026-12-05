@@ -522,7 +522,7 @@ input[type="checkbox"] {
   bottom: 0;
   z-index: 3;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--rail);
   border-top: 1px solid var(--rule);
   padding-bottom: env(safe-area-inset-bottom);
@@ -788,4 +788,45 @@ button.wide {
 }
 #tab-settings .card + .card {
   margin-top: 0.8rem;
+}
+
+/* Assistent (Tab „Fragen“) */
+#tab-ask,
+#nav-ask {
+  --area: var(--area-assistant, var(--accent));
+}
+.ask-log {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.8rem;
+  display: grid;
+  gap: 0.8rem;
+}
+.ask-log li {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+}
+.ask-log b {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+.ask-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 0.4rem;
+}
+.ask-log small {
+  color: var(--muted);
+}
+#ask-text {
+  width: 100%;
+  font: inherit;
+  min-height: 5rem;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.tabs button {
+  font-size: 0.72rem;
 }

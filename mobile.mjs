@@ -21,16 +21,35 @@ import { DriveStore } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
 import { mountLock } from "./mobile-lock.mjs";
+import {
+  MODELS,
+  DEFAULT_MODEL,
+  ask,
+  buildRequest,
+  checkQuestion,
+  costText,
+  loadKey,
+  packText,
+  rowsOf,
+  saveKey
+} from "./mobile-assistant.mjs";
 
 const el = (id) => document.getElementById(id);
 const TOKEN = "finanz-handy.token",
   STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
   AWAY = "finanz-handy.zuletzt-offen",
+  MODEL = "finanz-handy.modell",
   // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, die Depotansicht
   // gehört zur Übersicht, Einstellungen sind ein eigener Tab statt eines Kastens auf der Übersicht.
-  PANELS = ["overview", "depot", "cash", "docs", "shop", "settings"],
-  NAV = { overview: ["overview", "depot"], add: ["cash", "docs"], shop: ["shop"], settings: ["settings"] };
+  PANELS = ["overview", "depot", "cash", "docs", "ask", "shop", "settings"],
+  NAV = {
+    overview: ["overview", "depot"],
+    add: ["cash", "docs"],
+    ask: ["ask"],
+    shop: ["shop"],
+    settings: ["settings"]
+  };
 let lastAdd = "cash";
 
 // --- Ablage im Browser: IndexedDB, ein Speicher für Schlüssel (CryptoKey) und verschlüsselte Texte.
@@ -378,8 +397,95 @@ function drawDocs() {
 }
 
 /** Leert alles, was Daten zeigt; danach steht nur noch Sperre oder Koppeln da. */
+// --- Assistent (Tab „Fragen“): Gespräch nur in dieser Sitzung, beim Sperren geleert.
+let askHistory = [],
+  asking = false;
+const chosenModel = () => (Object.hasOwn(MODELS, stored(MODEL) || "") ? stored(MODEL) : DEFAULT_MODEL);
+
+async function drawAsk() {
+  const pack = packText(view?.overview),
+    key = await loadKey(kv);
+  el("ask-state").textContent = !pack
+    ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
+    : !key
+      ? "Für Antworten unter Einstellungen › Assistent deinen Claude-API-Schlüssel eintragen."
+      : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · ${MODELS[chosenModel()].name}`;
+  el("ask-send").disabled = asking || !pack || !key;
+  el("ask-key-forget").hidden = !key;
+  el("ask-clear").hidden = !askHistory.length;
+  el("ask-log").replaceChildren(
+    ...askHistory.map((turn) => {
+      const item = tag("li");
+      item.append(tag("b", turn.question), tag("p", turn.answer, "ask-answer"), tag("small", turn.cost));
+      return item;
+    })
+  );
+}
+
+function mountAsk() {
+  el("ask-model").replaceChildren(...Object.entries(MODELS).map(([id, m]) => new Option(m.name, id)));
+  el("ask-model").value = chosenModel();
+  el("ask-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const question = el("ask-text").value,
+      problemText = checkQuestion(question);
+    el("ask-error").textContent = problemText;
+    if (problemText || asking) return;
+    asking = true;
+    el("ask-error").textContent = "";
+    el("ask-send").textContent = "Claude denkt nach …";
+    await drawAsk();
+    try {
+      const model = chosenModel(),
+        result = await ask({
+          key: await loadKey(kv),
+          request: buildRequest({ pack: packText(view?.overview), history: askHistory, question, model }),
+          rows: rowsOf(view?.overview)
+        });
+      askHistory.push({
+        question: question.trim(),
+        answer: result.text,
+        cost:
+          costText(result.cents) +
+          (result.lookups ? ` · ${result.lookups} ${result.lookups === 1 ? "Abfrage" : "Abfragen"} der Umsätze` : "")
+      });
+      el("ask-text").value = "";
+    } catch (error) {
+      el("ask-error").textContent = error.message;
+    } finally {
+      asking = false;
+      el("ask-send").textContent = "Fragen";
+      await drawAsk();
+    }
+  };
+  el("ask-clear").onclick = async () => {
+    askHistory = [];
+    await drawAsk();
+  };
+  el("ask-key-form").onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      if (el("ask-key").value.trim()) await saveKey(kv, el("ask-key").value);
+      remember(MODEL, el("ask-model").value);
+      el("ask-key").value = "";
+      el("ask-key-note").textContent = "Gespeichert.";
+    } catch (error) {
+      el("ask-key-note").textContent = error.message;
+    }
+    await drawAsk();
+  };
+  el("ask-key-forget").onclick = async () => {
+    if (!confirm("API-Schlüssel von diesem Handy löschen?")) return;
+    await saveKey(kv, "");
+    el("ask-key-note").textContent = "Gelöscht.";
+    await drawAsk();
+  };
+}
+
 function wipe() {
   view = null;
+  askHistory = [];
+  el("ask-log").replaceChildren();
   taxShown = "";
   overview.wipe();
   for (const id of ["tax-rows", "cash-list", "shop-list", "shop-suggest", "doc-list"]) el(id).replaceChildren();
@@ -423,6 +529,7 @@ async function draw() {
   drawCash();
   drawShop();
   drawDocs();
+  await drawAsk();
   el("device-info").textContent = `Gekoppelt für ${status.by}. Gerät ${status.device}.`;
   await refreshLock();
   el("sync-state").textContent = syncText();
@@ -473,6 +580,7 @@ async function write(run) {
 function mount() {
   el("nav-overview").onclick = () => showTab("overview");
   el("nav-add").onclick = () => showTab(lastAdd);
+  el("nav-ask").onclick = () => showTab("ask");
   el("nav-shop").onclick = () => showTab("shop");
   el("nav-settings").onclick = () => showTab("settings");
   for (const code of NAV.add) el("to-" + code).onclick = () => showTab(code);
@@ -537,10 +645,12 @@ function mount() {
     applyTheme();
   };
   el("login").onclick = login;
+  mountAsk();
   /** Entkoppeln löscht Schlüssel, Daten und die Sperre des Handys; auf dem Drive bleibt alles liegen. */
   async function unpair(question) {
     if (!confirm(question)) return;
     await engine.unpair();
+    await saveKey(kv, "");
     await lock.reset();
     remember(TOKEN, null);
     unlocked = false;

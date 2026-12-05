@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- Strenge Regeln wie am PC. Einzige Ausnahme: Google Drive (googleapis.com) für den Austauschordner. -->
+    <!-- Strenge Regeln wie am PC. Ausnahmen: Google Drive (googleapis.com) für den Austauschordner, Claude-API (api.anthropic.com) für den Assistenten. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.googleapis.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.googleapis.com https://api.anthropic.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#eef0f3" />
@@ -146,6 +146,27 @@
           <button id="login" type="button">Bei Google anmelden</button>
         </article>
         <article class="card">
+          <h2>Assistent</h2>
+          <p class="muted">
+            Fragen gehen mit deinem eigenen Claude-API-Schlüssel direkt an Claude, auch wenn der PC aus ist. Abgerechnet
+            wird je Frage bei Anthropic; die Kosten stehen unter jeder Antwort. Der Schlüssel bleibt verschlüsselt auf
+            diesem Handy.
+          </p>
+          <form id="ask-key-form">
+            <label
+              >API-Schlüssel
+              <input id="ask-key" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            </label>
+            <label
+              >Modell
+              <select id="ask-model"></select>
+            </label>
+            <button type="submit">Speichern</button>
+          </form>
+          <p id="ask-key-note" class="ok" role="status"></p>
+          <button id="ask-key-forget" type="button" class="danger" hidden>Schlüssel von diesem Handy löschen</button>
+        </article>
+        <article class="card">
           <h2>App-Sperre</h2>
           <form id="pin-change-form">
             <label
@@ -245,6 +266,22 @@
         <ul id="shop-list" class="shop-list"></ul>
       </section>
 
+      <!-- Assistent (mobile-assistant.mjs): Fragen an Claude mit dem Auskunftsstand vom PC, ohne laufenden PC. -->
+      <section id="tab-ask" class="tab" hidden>
+        <h1>Fragen</h1>
+        <p id="ask-state" class="muted"></p>
+        <ol id="ask-log" class="ask-log" aria-live="polite"></ol>
+        <form id="ask-form" class="card">
+          <label
+            >Deine Frage
+            <textarea id="ask-text" rows="3" maxlength="2000" placeholder="z. B. Was haben wir dieses Jahr für Lebensmittel ausgegeben?"></textarea>
+          </label>
+          <button id="ask-send" type="submit" class="primary">Fragen</button>
+          <p id="ask-error" class="error" role="alert"></p>
+        </form>
+        <button id="ask-clear" type="button" hidden>Neues Gespräch</button>
+      </section>
+
       <section id="tab-docs" class="tab" hidden>
         <h1>Belege</h1>
         <p>
@@ -262,6 +299,7 @@
     <nav id="tabs" class="tabs" aria-label="Bereiche" hidden>
       <button id="nav-overview" type="button" aria-pressed="true"><span aria-hidden="true">◎</span>Übersicht</button>
       <button id="nav-add" type="button" aria-pressed="false"><span aria-hidden="true">＋</span>Erfassen</button>
+      <button id="nav-ask" type="button" aria-pressed="false"><span aria-hidden="true">?</span>Fragen</button>
       <button id="nav-shop" type="button" aria-pressed="false"><span aria-hidden="true">✓</span>Einkauf</button>
       <button id="nav-settings" type="button" aria-pressed="false"><span aria-hidden="true">⚙</span>Einstellungen</button>
     </nav>
