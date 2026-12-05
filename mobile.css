@@ -813,9 +813,80 @@ button.wide {
   margin-bottom: 0.4rem;
 }
 .ask-answer {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0 0 0.4rem;
+}
+/* Antworten wie am PC formatiert (markdown.mjs): Absätze, Listen, Tabellen, farbige Hinweise und Beträge */
+.md p {
+  margin: 0.45em 0;
+}
+.md p.md-lead {
+  font-weight: 600;
+}
+.md :is(h3, h4) {
+  margin: 0.9em 0 0.25em;
+  font-size: 1.02em;
+}
+.md :is(ul, ol) {
+  margin: 0.35em 0;
+  padding-left: 1.3em;
+}
+.md blockquote {
+  margin: 0.5em 0;
+  padding: 0.35em 0.7em;
+  border-left: 4px solid var(--rule-strong, var(--muted));
+  border-radius: 6px;
+}
+.md blockquote > :first-child {
+  margin-top: 0;
+}
+.md blockquote > :last-child {
+  margin-bottom: 0;
+}
+.md .md-warn {
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+.md .md-ok {
+  border-left-color: var(--positive);
+  background: var(--positive-soft);
+}
+.md .md-info {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+.md .md-money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.md .md-plus {
+  color: var(--positive);
+}
+.md .md-minus {
+  color: var(--negative);
+}
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.md :is(th, td) {
+  padding: 0.25em 0.5em;
+  border: 1px solid var(--rule, var(--muted));
+  text-align: left;
+}
+.md .md-right {
+  text-align: right;
+}
+.md code {
+  padding: 0 0.25em;
+  border-radius: 4px;
+  background: var(--soft-2, var(--soft));
 }
 .ask-log small {
   color: var(--muted);

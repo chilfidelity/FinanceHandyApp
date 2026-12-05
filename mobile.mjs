@@ -21,6 +21,7 @@ import { DriveStore } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
 import { mountLock } from "./mobile-lock.mjs";
+import { renderMarkdown } from "./markdown.mjs";
 import {
   MODELS,
   DEFAULT_MODEL,
@@ -416,7 +417,9 @@ async function drawAsk() {
   el("ask-log").replaceChildren(
     ...askHistory.map((turn) => {
       const item = tag("li");
-      item.append(tag("b", turn.question), tag("p", turn.answer, "ask-answer"), tag("small", turn.cost));
+      const answer = renderMarkdown(turn.answer);
+      answer.classList.add("ask-answer");
+      item.append(tag("b", turn.question), answer, tag("small", turn.cost));
       return item;
     })
   );
