@@ -81,12 +81,16 @@ function investDepot(d, name = clean(d?.name, 40)) {
 /**
  * @brief Haushalt aus der Übersicht vom PC, geprüft für die Anzeige: je Gruppe Plan, Ist und Rest (Plan − Ist,
  * negativ = überzogen), Summen für Ausgaben und Einnahmen und die letzten Buchungen (null bei einer Übersicht vor
- * Fassung 3). Unlesbare Zeilen fallen einzeln weg.
- * @return {month, rows: [{kind, name, plan, actual, rest}], spend: {plan, actual, rest}, income: {plan, actual},
+ * Fassung 3). Unlesbare Zeilen fallen einzeln weg. month wählt einen früheren Monat aus overview.months (ab Fassung 5);
+ * unbekannt oder leer = aktueller Monat. Buchungen gibt es nur für den aktuellen Monat.
+ * @return {month, current, rows: [{kind, name, plan, actual, rest}], spend: {plan, actual, rest}, income: {plan, actual},
  *   bookings: [{date, name, cents, kind, group}] oder null}
  */
-export function householdOf(overview) {
-  const rows = (Array.isArray(overview?.household) ? overview.household : []).flatMap((r) => {
+export function householdOf(overview, month = "") {
+  // Ab Fassung 5 liegen die letzten Monate bei; ohne Wahl oder bei älterem PC der laufende Monat.
+  const picked = month && (Array.isArray(overview?.months) ? overview.months : []).find((m) => m?.month === month);
+  const source = picked ? picked.household : overview?.household;
+  const rows = (Array.isArray(source) ? source : []).flatMap((r) => {
     const plan = cents(r?.plan) ?? 0,
       actual = cents(r?.actual),
       name = clean(r?.name, 60);
@@ -113,12 +117,22 @@ export function householdOf(overview) {
       })
     : null;
   return {
-    month: typeof overview?.month === "string" ? overview.month : "",
+    month: picked ? month : typeof overview?.month === "string" ? overview.month : "",
+    current: !picked || month === overview?.month,
     rows,
     spend: { ...spend, rest: spend.plan - spend.actual },
     income: { plan: sum("Einnahme", "plan"), actual: sum("Einnahme", "actual") },
     bookings
   };
+}
+
+/** @brief Monate, die das Handy im Haushalt zeigen kann (JJJJ-MM, älteste zuerst); mindestens der laufende. */
+export function monthsOf(overview) {
+  const list = (Array.isArray(overview?.months) ? overview.months : [])
+    .map((m) => m?.month)
+    .filter((m) => typeof m === "string" && /^\d{4}-\d\d$/.test(m));
+  const current = typeof overview?.month === "string" ? overview.month : "";
+  return list.length ? [...new Set(list)].sort() : current ? [current] : [];
 }
 
 /**

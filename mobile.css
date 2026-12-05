@@ -764,6 +764,90 @@ button.wide {
   background: var(--negative);
 }
 
+/* Haushalt (V31): Monat blättern, Info-Knopf statt Erklärtext, Balken mit Heute-Strich. */
+.month-head {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.month-head h2 {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+}
+.month-step {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.month-step:disabled {
+  opacity: 0.35;
+}
+/* Runder „i“-Knopf: sichtbar 28 px, Trefferfläche 44 px über den transparenten Rand. */
+.info-button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 8px solid transparent;
+  border-radius: 50%;
+  background: var(--paper);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+  font:
+    italic 700 1rem/1 Georgia,
+    serif;
+}
+.info-button[aria-expanded="true"] {
+  background-color: var(--accent);
+  color: var(--paper);
+}
+.info-text {
+  margin: 0.4rem 0 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 0.9rem;
+}
+.info-text p {
+  margin: 0.2rem 0;
+}
+.track {
+  position: relative;
+}
+.meter .track {
+  height: 14px;
+  border-radius: 7px;
+}
+.meters {
+  margin-bottom: 0.4rem;
+}
+.meter > div:first-child b {
+  font-size: 1.05rem;
+}
+.track i.in {
+  background: var(--positive);
+}
+.track .today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink, #000);
+  opacity: 0.55;
+}
+.rows small.plus {
+  color: var(--positive);
+  font-weight: 600;
+}
+
 /* Erfassen-Schalter (Bar bezahlt | Beleg) und Einstellungen als eigener Tab (04.12.2026) */
 .seg {
   display: grid;

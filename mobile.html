@@ -108,9 +108,33 @@
           <p id="invest-note" class="muted"></p>
         </article>
         <article id="house-card" class="card" hidden>
-          <h2 id="house-title">Haushalt</h2>
+          <div class="month-head">
+            <button id="house-prev" type="button" class="month-step" aria-label="Vormonat">‹</button>
+            <h2 id="house-title">Haushalt</h2>
+            <button id="house-next" type="button" class="month-step" aria-label="Nächster Monat">›</button>
+            <button
+              id="house-info"
+              type="button"
+              class="info-button"
+              aria-expanded="false"
+              aria-controls="house-info-text"
+              aria-label="Erklärung"
+            >
+              i
+            </button>
+          </div>
+          <div id="house-info-text" class="info-text" hidden>
+            <p>
+              Jeder Balken zeigt, wie viel vom Plan schon ausgegeben (oder eingenommen) ist. Der senkrechte Strich steht
+              beim heutigen Tag im Monat: Endet der Balken davor, liegst du im Plan. Rot heißt überzogen.
+            </p>
+            <p>
+              Mit ‹ und › blätterst du durch die letzten Monate. Große einmalige Posten (etwa ein Autokauf) zählen wie am
+              PC nicht mit. Neue Barzahlungen erscheinen nach dem nächsten Abgleich am PC.
+            </p>
+          </div>
           <p id="house-rest" class="house-rest"></p>
-          <p id="house-total" class="muted"></p>
+          <ul id="house-meters" class="rows meters"></ul>
           <ul id="house-rows" class="rows"></ul>
           <details id="house-bookings-box" class="positions" hidden>
             <summary>Letzte Buchungen</summary>

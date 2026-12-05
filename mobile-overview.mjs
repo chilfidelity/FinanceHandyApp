@@ -1,6 +1,6 @@
 /** @file mobile-overview.mjs
  * @brief Handy-App, Übersicht: Vermögen, Investment mit Depotansicht, Haushalt mit Rest und letzten Buchungen.
- * Nur lesen, alle Inhalte als Text.
+ * Nur lesen, alle Inhalte als Text. Haushalt mit Monatswechsel und Balken statt Sätzen (Philipp, 05.12.2026).
  *
  * Große Summen (Vermögen, Investment) stehen verdeckt („••••• €“), bis man „Beträge zeigen“ tippt; nach 60 Sekunden
  * und beim Verlassen der App sind sie wieder verdeckt (Philipp, 03.12.2026). Die Depotansicht öffnet man bewusst je
@@ -8,7 +8,7 @@
  */
 import { tag, action } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
-import { householdOf, investmentOf } from "./handy-phone.mjs";
+import { householdOf, investmentOf, monthsOf } from "./handy-phone.mjs";
 
 const HIDDEN = "••••• €",
   SHOW_FOR = 60_000;
@@ -33,7 +33,8 @@ export function mountOverview(el, { show }) {
   let overview = null,
     revealed = false,
     timer = null,
-    depot = "";
+    depot = "",
+    month = ""; // im Haushalt gezeigter Monat, leer = laufender
 
   /** Betrag auf der Startseite: verdeckt, bis „Beträge zeigen“ gedrückt ist. */
   function secret(node, cents) {
@@ -51,6 +52,21 @@ export function mountOverview(el, { show }) {
     if (overview) drawStart();
   }
   el("reveal").onclick = () => reveal(!revealed);
+  // Monat wechseln: ‹ älter, › neuer; die Monate kommen vom PC (Übersicht ab Fassung 5).
+  const step = (by) => {
+    const months = monthsOf(overview),
+      at = months.indexOf(month || overview?.month);
+    if (at < 0 || !months[at + by]) return;
+    month = months[at + by];
+    drawHousehold(overview);
+  };
+  el("house-prev").onclick = () => step(-1);
+  el("house-next").onclick = () => step(1);
+  el("house-info").onclick = () => {
+    const open = el("house-info-text").hidden;
+    el("house-info-text").hidden = !open;
+    el("house-info").setAttribute("aria-expanded", String(open));
+  };
   el("depot-back").onclick = () => {
     depot = "";
     show("overview");
@@ -164,47 +180,84 @@ export function mountOverview(el, { show }) {
     globalThis.scrollTo?.(0, 0);
   }
 
-  /** Haushalt: je Gruppe Ist, Plan und Rest (rot, wenn überzogen), Rest des Monats, letzte Buchungen. */
+  /**
+   * Ein Balken: Ist gegen Plan auf einen Blick (Philipp, 05.12.2026: Grafik statt Satz, Zahlen dürfen dabeistehen).
+   * today: Anteil des Monats, der schon vorbei ist (senkrechter Strich), nur im laufenden Monat.
+   */
+  function meter({ name, actual, plan, income = false, today = null, big = false }) {
+    const row = tag("li", null, "bar-row" + (big ? " meter" : "")),
+      head = tag("div"),
+      track = tag("div", null, "track"),
+      fill = tag("i"),
+      over = !income && plan > 0 && (actual || 0) > plan;
+    head.append(
+      tag("span", name),
+      tag("b", (actual === null ? "–" : euros(actual)) + (plan ? " / " + euros(plan) : ""))
+    );
+    fill.style.width = Math.min(100, plan ? (100 * (actual || 0)) / plan : actual ? 100 : 0) + "%";
+    fill.className = over ? "over" : income ? "in" : "";
+    track.append(fill);
+    if (today !== null && plan) {
+      const mark = tag("span", null, "today");
+      mark.style.left = Math.round(today * 100) + "%";
+      mark.title = "heute";
+      track.append(mark);
+    }
+    row.append(head, track);
+    // Der große Ausgaben-Balken braucht keinen kleinen Rest: der steht schon groß darüber.
+    if (big && !income) return row;
+    const rest = plan ? plan - (actual || 0) : null;
+    if (income) {
+      if (rest !== null && rest > 0) row.append(tag("small", "noch " + euros(rest) + " erwartet"));
+      else if (rest !== null && rest < 0) row.append(tag("small", "+" + euros(-rest) + " über Plan", "plus"));
+    } else
+      row.append(
+        rest === null
+          ? tag("small", "ohne Plan")
+          : rest < 0
+            ? tag("small", "überzogen um " + euros(-rest), "minus")
+            : tag("small", "Rest " + euros(rest))
+      );
+    return row;
+  }
+
+  /** Haushalt eines Monats (‹ › blättert): Rest groß, Ausgaben und Einnahmen als Balken, je Gruppe ein Balken. */
   function drawHousehold(o) {
-    const house = householdOf(o),
-      spend = house.rows.filter((r) => r.kind === "Ausgabe");
-    el("house-title").textContent = "Haushalt im " + monthText(house.month);
+    const months = monthsOf(o);
+    if (!months.includes(month)) month = o.month;
+    const house = householdOf(o, month),
+      spend = house.rows.filter((r) => r.kind === "Ausgabe"),
+      at = months.indexOf(house.month);
+    el("house-title").textContent = monthText(house.month);
+    el("house-prev").disabled = at <= 0;
+    el("house-next").disabled = at < 0 || at >= months.length - 1;
+    // Anteil des Monats, der schon vorbei ist: nur im laufenden Monat.
+    const now = new Date(),
+      running = house.current && house.month === now.toISOString().slice(0, 7),
+      today = running ? now.getDate() / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() : null;
     const rest = el("house-rest");
     rest.textContent =
-      house.spend.rest < 0 ? "Überzogen um " + euros(-house.spend.rest) : "Rest im Monat " + euros(house.spend.rest);
+      house.spend.rest < 0
+        ? "Überzogen um " + euros(-house.spend.rest)
+        : (running ? "Rest im Monat " : "Übrig ") + euros(house.spend.rest);
     rest.className = "house-rest" + (house.spend.rest < 0 ? " minus" : "");
-    el("house-total").textContent =
-      `Ausgaben bisher ${euros(house.spend.actual)} von geplant ${euros(house.spend.plan)}` +
-      (house.income.plan
-        ? ` · Einnahmen ${euros(house.income.actual)} von geplant ${euros(house.income.plan)}`
-        : house.income.actual
-          ? ` · Einnahmen ${euros(house.income.actual)}`
-          : "");
-    el("house-rows").replaceChildren(
-      ...spend.map((r) => {
-        const row = tag("li", null, "bar-row"),
-          head = tag("div"),
-          track = tag("div", null, "track"),
-          fill = tag("i");
-        head.append(
-          tag("span", r.name),
-          tag("b", (r.actual === null ? "–" : euros(r.actual)) + (r.plan ? " / " + euros(r.plan) : ""))
-        );
-        fill.style.width = Math.min(100, r.plan ? (100 * (r.actual || 0)) / r.plan : r.actual ? 100 : 0) + "%";
-        if (r.rest !== null && r.rest < 0) fill.className = "over";
-        track.append(fill);
-        row.append(head, track);
-        row.append(
-          r.rest === null
-            ? tag("small", "ohne Plan")
-            : r.rest < 0
-              ? tag("small", "überzogen um " + euros(-r.rest), "minus")
-              : tag("small", "Rest " + euros(r.rest))
-        );
-        return row;
-      })
+    el("house-meters").replaceChildren(
+      meter({ name: "Ausgaben", actual: house.spend.actual, plan: house.spend.plan, today, big: true }),
+      ...(house.income.plan || house.income.actual
+        ? [
+            meter({
+              name: "Einnahmen",
+              actual: house.income.actual,
+              plan: house.income.plan,
+              income: true,
+              today,
+              big: true
+            })
+          ]
+        : [])
     );
-    el("house-bookings-box").hidden = !house.bookings?.length;
+    el("house-rows").replaceChildren(...spend.map((r) => meter({ ...r, today })));
+    el("house-bookings-box").hidden = !house.current || !house.bookings?.length;
     el("house-bookings").replaceChildren(
       ...(house.bookings || []).map((b) => {
         const row = tag("li");
@@ -241,10 +294,11 @@ export function mountOverview(el, { show }) {
     wipe() {
       overview = null;
       depot = "";
+      month = "";
       revealed = false;
       clearTimeout(timer);
       el("reveal").setAttribute("aria-pressed", "false");
-      for (const id of ["wealth-kinds", "invest-rows", "house-rows", "house-bookings", "depot-rows"])
+      for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings", "depot-rows"])
         el(id).replaceChildren();
       for (const id of [
         "wealth-net",
@@ -254,7 +308,6 @@ export function mountOverview(el, { show }) {
         "invest-note",
         "house-title",
         "house-rest",
-        "house-total",
         "depot-title",
         "depot-meta",
         "depot-total"
