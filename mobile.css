@@ -143,8 +143,10 @@ h2 {
   clip: rect(0 0 0 0);
 }
 :focus-visible,
-input:focus {
-  /* Datumsfelder legen den Fokus in ein inneres Teilfeld, dort greift :focus-visible nicht (WCAG 2.4.7). */
+input:focus,
+input:focus-within {
+  /* Datumsfelder legen den Fokus in ein inneres Teilfeld, dort greift :focus-visible nicht (WCAG 2.4.7). Ab dem
+     zweiten Teilfeld (Monat, Jahr) passt auch :focus nicht mehr, nur noch :focus-within (V34). */
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -224,9 +226,15 @@ main {
   display: block !important;
 }
 .bar-row > div:first-child {
+  /* Text oben, Zahlen darunter: so bricht kein Wort mitten durch (Philipp 06.12.). */
   display: flex;
-  justify-content: space-between;
-  gap: 0.6rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+.bar-row > div:first-child > * {
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .track {
   height: 8px;
