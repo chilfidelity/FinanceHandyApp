@@ -39,6 +39,7 @@ const el = (id) => document.getElementById(id);
 const TOKEN = "finanz-handy.token",
   STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
+  PALETTE = "finanz-handy.farben",
   AWAY = "finanz-handy.zuletzt-offen",
   MODEL = "finanz-handy.modell",
   // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, die Depotansicht
@@ -163,7 +164,8 @@ function login({ silent = false } = {}) {
   location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + params);
 }
 
-// --- Darstellung: wie am PC Grau, Hell, Dunkel; ohne Wahl folgt sie dem Handy.
+// --- Darstellung: Helligkeit wie am PC Grau, Hell, Dunkel (ohne Wahl folgt sie dem Handy) und unabhängig davon die
+// Farben Klar (Standard, kein Attribut), Ruhig (calm) oder Bunt (vivid), wie data-palette in style.css.
 function applyTheme() {
   const chosen = stored(THEME) || "",
     dark = globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -171,6 +173,10 @@ function applyTheme() {
   if (theme === "gray") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   el("theme").value = chosen;
+  const palette = ["calm", "vivid"].includes(stored(PALETTE)) ? stored(PALETTE) : "";
+  if (palette) document.documentElement.dataset.palette = palette;
+  else delete document.documentElement.dataset.palette;
+  el("palette").value = palette;
 }
 
 const engine = phoneEngine({ store: new DriveStore({ getToken: token }), kv }),
@@ -671,6 +677,10 @@ function mount() {
   };
   el("theme").onchange = () => {
     remember(THEME, el("theme").value || null);
+    applyTheme();
+  };
+  el("palette").onchange = () => {
+    remember(PALETTE, el("palette").value || null);
     applyTheme();
   };
   el("login").onclick = () => login();

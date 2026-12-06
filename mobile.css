@@ -1,4 +1,5 @@
-/* Handy-App: dieselben Farbnamen, Werte und Themen wie style.css (Grau, Hell, Dunkel), übernommen am 03.12.2026.
+/* Handy-App: dieselben Farbnamen, Werte und Themen wie style.css (Helligkeit Grau, Hell, Dunkel und Farben Klar,
+   Ruhig, Bunt), übernommen am 03.12.2026, Farben seit 06.12.2026.
    Bei einer Änderung der Farben in style.css hier dieselben Werte eintragen (tests/handy.test.mjs vergleicht sie). */
 :root {
   --ink: #23282f;
@@ -57,42 +58,97 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #c9d1d9;
-  --ink-strong: #e6edf3;
-  --muted: #9aa7b6;
-  --faint: #7d8998;
-  --wash: #0a0e13;
-  --paper: #11161d;
-  --soft: #0d1117;
-  --soft-2: #171d26;
-  --rule: #232b36;
-  --rule-strong: #3a4656;
-  --rail: #0a0e13;
-  --accent: #56d4dd;
-  --accent-soft: #10252c;
-  --primary: #12343c;
-  --on-primary: #a5f0f5;
-  --fill: #2aa5b0;
-  --area-tax: #5aa7e8;
-  --area-household: #e3a24b;
-  --area-depot: #3cc2b5;
-  --area-crypto: #d9c24a;
-  --area-files: #b59a78;
-  --area-data: #8b98a8;
-  --focus: #ffb454;
-  --positive: #7ee787;
-  --positive-soft: #13301f;
-  --negative: #ff9d8f;
-  --negative-soft: #3a1e20;
-  --warning: #f0d063;
-  --warning-soft: #352d12;
-  --note-bg: #2a2412;
-  --note-border: #5b4a1c;
-  --heading: #56d4dd;
-  --num: #7ee787;
-  --label: #e3b341;
-  --font-display: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
-  --font-num: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --ink: #d5d9de;
+  --ink-strong: #f1f3f5;
+  --muted: #a6adb5;
+  --faint: #8b929b;
+  --wash: #0f1113;
+  --paper: #181a1d;
+  --soft: #131517;
+  --soft-2: #1f2226;
+  --rule: #2c3036;
+  --rule-strong: #474d55;
+  --rail: #0f1113;
+  --accent: #8db3de;
+  --accent-soft: #1a2531;
+  --primary: #24364a;
+  --on-primary: #d9e7f6;
+  --fill: #5b8ec6;
+  --area-tax: #6aa6e0;
+  --area-household: #d9a25a;
+  --area-depot: #4fb8ad;
+  --area-crypto: #cdb955;
+  --area-files: #ab9578;
+  --area-data: #8b939e;
+  --focus: #f2b25c;
+  --positive: #84d39a;
+  --positive-soft: #15301f;
+  --negative: #f2a196;
+  --negative-soft: #3a1f20;
+  --warning: #e6c766;
+  --warning-soft: #332c14;
+  --note-bg: #29241a;
+  --note-border: #5a4b26;
+}
+/* Farben (06.12.2026), unabhängig von der Helligkeit, wie data-palette in style.css: Klar ohne Attribut (oben),
+   Ruhig = calm, Bunt = vivid. Dunkel setzt dieselben Namen noch einmal. */
+:root[data-palette="calm"] {
+  --accent: #3a5f58;
+  --accent-soft: #e3eeeb;
+  --primary: #cfe0db;
+  --on-primary: #203d37;
+  --fill: #8fb3a9;
+  --area-tax: #94a9c2;
+  --area-household: #cdb38a;
+  --area-depot: #8fb3ac;
+  --area-crypto: #c4b77f;
+  --area-files: #b3a593;
+  --area-data: #a5abb3;
+  --series-1: #5a7a9a;
+  --series-2: #a98457;
+  --series-3: #5c8f86;
+}
+:root[data-palette="calm"][data-theme="dark"] {
+  --accent: #9ec5bb;
+  --accent-soft: #1a2725;
+  --primary: #25352f;
+  --on-primary: #d4e8e1;
+  --fill: #6f998f;
+  --area-tax: #7f92a8;
+  --area-household: #a8936f;
+  --area-depot: #78a099;
+  --area-crypto: #a59c6b;
+  --area-files: #998c7e;
+  --area-data: #868c94;
+}
+:root[data-palette="vivid"] {
+  --accent: #0b6470;
+  --accent-soft: #dcf0f1;
+  --primary: #c4e6e8;
+  --on-primary: #08434b;
+  --fill: #1597a3;
+  --area-tax: #2f80e4;
+  --area-household: #ef9a1f;
+  --area-depot: #11a394;
+  --area-crypto: #d9ad00;
+  --area-files: #8a5ce6;
+  --area-data: #4fa64a;
+  --series-1: #2f7fe0;
+  --series-2: #ef8a2a;
+  --series-3: #11a394;
+}
+:root[data-palette="vivid"][data-theme="dark"] {
+  --accent: #6fd0d8;
+  --accent-soft: #10292c;
+  --primary: #143a3f;
+  --on-primary: #c9f0f2;
+  --fill: #27a9b4;
+  --area-tax: #5b9cf0;
+  --area-household: #f3aa45;
+  --area-depot: #2fbfae;
+  --area-crypto: #e6c02e;
+  --area-files: #a283ee;
+  --area-data: #6dbb67;
 }
 
 * {
@@ -651,24 +707,6 @@ input[type="checkbox"] {
   background: color-mix(in srgb, var(--area, var(--accent)) 32%, var(--paper));
   color: var(--ink-strong);
   box-shadow: inset 0 4px 0 var(--area, var(--accent));
-}
-/* Nur Dunkel: Überschriften, Zahlen und Feldnamen mit den Editor-Akzenten der PC-App. */
-:root[data-theme="dark"] :is(h1, h2) {
-  color: var(--heading);
-  font-family: var(--font-display);
-}
-:root[data-theme="dark"] :is(.big, .rows > li:not(.tax-row) b) {
-  color: var(--num);
-  font-family: var(--font-num);
-}
-:root[data-theme="dark"] :is(form label:not([class]), .settings label, .choice legend) {
-  color: var(--label);
-}
-:root[data-theme="dark"] :is(.plus, .rows > li b.plus, .big.plus) {
-  color: var(--positive);
-}
-:root[data-theme="dark"] :is(.minus, .rows > li b.minus, .big.minus) {
-  color: var(--negative);
 }
 
 /* Übersicht: Beträge verdecken (mobile-overview.mjs), Depotansicht, Haushalt mit Rest, App-Sperre */
