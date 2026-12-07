@@ -199,6 +199,8 @@ export function blankWork() {
   return {
     family: {},
     cryptoSnapshot: {},
+    // Offene Lose der externen FIFO-je-Wallet-Rechnung (crypto-lots.mjs), leer bis zum ersten Einlesen
+    cryptoLots: {},
     taxPages: {},
     budgetGroups: [],
     budget: [],

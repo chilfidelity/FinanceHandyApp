@@ -52,6 +52,27 @@ const TAX_WORDS = compile(["*steuer*", "finanzamt*"]);
 /** Von oben nach unten, die erste passende Zeile gewinnt. */
 const AREAS = [
   {
+    area: "taxopt", // Steueroptimierer: Haltefristen, Freigrenzen, offene Krypto-Lose (vor „Steuer“, weil „steuerfrei“)
+    keys: [
+      "steuerfrei*",
+      "steueroptimier*",
+      "haltefrist*",
+      "jahresfrist*",
+      "spekulationsfrist*",
+      "freigrenze*",
+      "jahresende*",
+      "vor ende des jahres",
+      "bis ende des jahres",
+      "offene lose",
+      "offenen lose",
+      "junge lose",
+      "jungen lose",
+      "meine lose",
+      "lose frei",
+      "lose werden"
+    ]
+  },
+  {
     area: "tax", // eindeutige Steuerbegriffe, auch wenn zugleich Depot, Konto oder Beleg genannt ist
     keys: [
       "*verlust*",
@@ -138,7 +159,7 @@ const AREAS = [
 export function isInboxQuestion(question) {
   return matches(wordsOf(question), INBOX);
 }
-/** @brief Fachbereich (tax, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
+/** @brief Fachbereich (taxopt, tax, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
 export function classify(question) {
   const words = wordsOf(question);
   if (matches(words, INBOX)) return "evidence";
