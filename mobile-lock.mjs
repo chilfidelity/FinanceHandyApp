@@ -89,8 +89,8 @@ export function mountLock(el, { lock, unlocked, forget }) {
     try {
       const made = await navigator.credentials.create({
         publicKey: {
-          rp: { name: "Finanz-Handy", id: location.hostname },
-          user: { id: random(16), name: "finanz-handy", displayName: "Finanz-Handy" },
+          rp: { name: "Phinance", id: location.hostname },
+          user: { id: random(16), name: "finanz-handy", displayName: "Phinance" },
           challenge: random(32),
           pubKeyCredParams: [
             { type: "public-key", alg: -7 },
