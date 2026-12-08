@@ -38,6 +38,9 @@ export function scopedBook(book, scope) {
   work.taxPages = book.work.taxPages;
   // Abgleiche liegen in der Gesamtakte; die Ansicht filtert nur deren Prüfpunkte (yearTasks).
   work.taxReviews = book.work.taxReviews;
+  // Klärpunkte und die Krypto-Rechnung ebenso; gefiltert wird beim Lesen (tax-issues.mjs, Person des Punkts).
+  work.taxIssues = book.work.taxIssues;
+  work.cryptoLots = book.work.cryptoLots;
   work.reviewScope = scope;
   const links = book.links.filter((x) => visible(x.year, x.id));
   return { work, links, originals: book.originals };

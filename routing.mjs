@@ -90,7 +90,12 @@ const AREAS = [
       "einreich*",
       "günstigerprüfung*",
       "zusammenveranlagung*",
-      "abgleich*"
+      "abgleich*",
+      "klärpunkt*",
+      "klärungspunkt*",
+      "beraterpaket*",
+      "fragen an die beratung",
+      "fragen an die steuerberatung"
     ]
   },
   {
@@ -158,6 +163,24 @@ const AREAS = [
 /** @brief Fragt nach Belegen ohne Steuerjahr? */
 export function isInboxQuestion(question) {
   return matches(wordsOf(question), INBOX);
+}
+/** Klärpunkte mit der Steuerberatung (tax-issues.mjs, V37). */
+const ISSUE_KEYS = [
+  "klärpunkt*",
+  "klärungspunkt*",
+  "beraterpaket*",
+  "mit dem steuerberater klären",
+  "mit der steuerberatung klären",
+  "mit der beratung klären",
+  "mit dem berater klären",
+  "fragen an die beratung",
+  "fragen an die steuerberatung",
+  "fragen an den steuerberater"
+];
+const ISSUES = compile(ISSUE_KEYS);
+/** @brief Fragt nach den Klärpunkten mit der Beratung? */
+export function isIssueQuestion(question) {
+  return matches(wordsOf(question), ISSUES);
 }
 /** @brief Fachbereich (taxopt, tax, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
 export function classify(question) {
@@ -235,7 +258,15 @@ const LOOKUP = compile([
   "was ist für dieses steuerjahr noch offen",
   "was ist für dieses jahr noch offen",
   "was ist noch offen",
-  "welche verlustvorträge sind belegt"
+  "welche verlustvorträge sind belegt",
+  // Klärpunkte: die Liste steht in der Akte (tax-issues.mjs). Nur Fragen, kein „Leg einen Klärpunkt an“.
+  "welche klärpunkte",
+  "offene klärpunkte",
+  "offenen klärpunkte",
+  "was muss ich mit dem steuerberater klären",
+  "was muss ich mit der steuerberatung klären",
+  "was muss ich mit der beratung klären",
+  "offene fragen an die beratung"
 ]);
 /** @brief Reine Nachschlagefrage? Dann antwortet die App aus der Akte, auch wenn eine KI gewählt ist (spart Kontingent). */
 export function isLookup(question) {

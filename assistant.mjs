@@ -234,6 +234,8 @@ export function blankWork() {
     bankRules: [],
     taxReturns: {},
     taxReviews: {},
+    // Klärpunkte mit der Steuerberatung (tax-issues.mjs): von Hand, im Chat oder abgeleitete mit Status
+    taxIssues: [],
     // Handy: Barzahlungen, gemeinsame Einkaufsliste, Schlüssel und Stand des Abgleichs (handy-exchange.mjs)
     cash: [],
     shopping: [],
