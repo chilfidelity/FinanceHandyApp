@@ -1,5 +1,7 @@
 /** @file handy-store.mjs
- * @brief Austauschordner „Finanz-Handy“: Google Drive (REST v3) auf dem Handy und eine Speicherattrappe für Tests.
+ * @brief Austauschordner „Finanz-Handy“: Google Drive (REST v3) auf dem Handy und eine Speicherattrappe für Tests,
+ * dazu die reine Logik der Google-Anmeldung am Handy (Anmeldeadresse, Antwort, wann still erneuert wird, Token
+ * verschlüsselt ablegen).
  *
  * Beide kennen nur list, read und create; Drive zusätzlich nichts weiter. Es gibt absichtlich kein Löschen und kein
  * Überschreiben: Ein Handy legt nur neue Dateien an. Die Übersicht schreibt allein der PC (über den Starter).
@@ -183,4 +185,129 @@ export class DriveStore {
     const data = await created.json();
     if (data.id) this.ids.set(name, data.id);
   }
+}
+
+// --- Google-Anmeldung am Handy (OAuth „Token im Fragment“ als Umleitung, ohne fremdes Skript). Ohne DOM.
+
+export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth",
+  ABOUT_URL = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+  /** Nach einem fehlgeschlagenen stillen Versuch so lange keinen neuen (sonst Umleitungsschleife). */
+  SILENT_PAUSE = 2 * 60 * 1000,
+  /** Zwischen zwei stillen Versuchen mindestens so lange, auch nach Erfolg (Schutz vor Schleifen). */
+  SILENT_GAP = 30 * 1000,
+  /** Mit weniger Restzeit erneuert die App das Token schon vorab (beim Öffnen und beim Zurückholen). */
+  RENEW_BEFORE = 5 * 60 * 1000;
+
+/**
+ * @brief Adresse der Google-Anmeldung.
+ * @param silent prompt=none: keine Eingabe, Google antwortet sofort mit Token oder Fehler
+ * @param choose prompt=select_account: Kontoauswahl zeigen („Anderes Konto“), ohne login_hint
+ * @param hint E-Mail des gemerkten Kontos als login_hint (bei mehreren Konten im Handy sonst Ablehnung)
+ */
+export function authUrl({ clientId, redirect, scope, state, silent = false, choose = false, hint = "" }) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirect,
+    response_type: "token",
+    scope,
+    include_granted_scopes: "true",
+    state
+  });
+  if (silent) params.set("prompt", "none");
+  else if (choose) params.set("prompt", "select_account");
+  if (hint && !choose) params.set("login_hint", hint);
+  return AUTH_URL + "?" + params;
+}
+
+/** @brief Verständlicher Hinweis zu einem Fehler aus der Google-Antwort, mit Fehlercode. */
+export function authErrorText(code, silent) {
+  const shown = /^[a-z_]{1,40}$/.test(code || "") ? code : "unbekannt",
+    tap = "Einmal auf „Bei Google anmelden“ tippen";
+  if (!silent && shown === "access_denied") return "Die Anmeldung bei Google wurde abgebrochen.";
+  const texts = {
+    interaction_required: `Google wollte eine Bestätigung. ${tap}.`,
+    consent_required: `Google wollte die Freigabe für Drive noch einmal bestätigt haben. ${tap} und „Zulassen“ wählen.`,
+    login_required: `Auf diesem Handy ist das Google-Konto gerade nicht angemeldet. ${tap}.`,
+    account_selection_required: `Auf diesem Handy sind mehrere Google-Konten angemeldet. ${tap} und das richtige wählen.`
+  };
+  return (texts[shown] || `Google hat die Anmeldung abgelehnt. ${tap}.`) + ` (Fehler: ${shown})`;
+}
+
+/**
+ * @brief Liest die Antwort von Google aus dem Adressfragment.
+ * @param hash Fragment ohne „#“
+ * @param expected gemerkter state (beginnt mit „still-“ beim stillen Versuch) oder null
+ * @return null, wenn das Fragment keine Anmeldeantwort ist; sonst { silent, token, until } oder { silent, error }
+ */
+export function readAuthAnswer(hash, expected, now = Date.now()) {
+  if (!/(?:^|&)(?:access_token|error)=/.test(hash || "")) return null;
+  const params = new URLSearchParams(hash),
+    silent = Boolean(expected?.startsWith("still-"));
+  if (params.get("error")) return { silent, error: authErrorText(params.get("error"), silent) };
+  if (!expected || params.get("state") !== expected || !params.get("access_token"))
+    return { silent, error: "Die Anmeldung ließ sich nicht bestätigen. Bitte noch einmal." };
+  const seconds = Number(params.get("expires_in")) || 3600;
+  // Eine Minute Puffer: Das Token soll nicht mitten in einem Abgleich ablaufen.
+  return { silent, token: params.get("access_token"), until: now + Math.max(0, seconds - 60) * 1000 };
+}
+
+/**
+ * @brief Soll die App jetzt still (prompt=none) ein neues Token holen?
+ * Nur wenn schon einmal angemeldet, online, sichtbar und niemand tippt oder ein Gespräch führt; nicht binnen
+ * SILENT_PAUSE nach einem fehlgeschlagenen Versuch, nicht binnen SILENT_GAP nach irgendeinem Versuch; und nur, wenn
+ * kein Token mehr gilt oder es in weniger als RENEW_BEFORE abläuft.
+ */
+export function renewDue({ signedIn, online, visible, busy, until = 0, failedAt = 0, triedAt = 0, now = Date.now() }) {
+  if (!signedIn || !online || !visible || busy) return false;
+  const within = (at, span) => at > 0 && now >= at && now - at < span;
+  if (within(failedAt, SILENT_PAUSE) || within(triedAt, SILENT_GAP)) return false;
+  return !(until - now > RENEW_BEFORE);
+}
+
+/** @brief E-Mail des angemeldeten Kontos (Drive „about“, braucht keine weitere Berechtigung) oder "". */
+export async function accountEmail(token, fetcher = (...args) => globalThis.fetch(...args)) {
+  if (!token) return "";
+  try {
+    const response = await fetcher(ABOUT_URL, { headers: { Authorization: "Bearer " + token } });
+    if (!response.ok) return "";
+    const email = String((await response.json())?.user?.emailAddress || "");
+    return email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email) ? email : "";
+  } catch {
+    return "";
+  }
+}
+
+// Zugriffstoken über Neustarts der App: AES-GCM mit einem eigenen, nicht exportierbaren Geräteschlüssel in IndexedDB
+// (kv wie in mobile.mjs). Es gilt ohnehin höchstens eine Stunde; abgelaufene Tokens werden beim Lesen gelöscht.
+const TOKEN_DEVICE = "google.geraeteschluessel",
+  TOKEN_SEALED = "google.zugangstoken";
+
+/** @brief Legt { token, until } verschlüsselt ab; ohne Token wird gelöscht. */
+export async function sealToken(kv, saved, subtle = globalThis.crypto.subtle) {
+  if (!saved?.token) return kv.del(TOKEN_SEALED);
+  let device = await kv.get(TOKEN_DEVICE);
+  if (!device) {
+    device = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    await kv.set(TOKEN_DEVICE, device);
+  }
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12)),
+    plain = new TextEncoder().encode(JSON.stringify({ token: String(saved.token), until: Number(saved.until) || 0 })),
+    data = await subtle.encrypt({ name: "AES-GCM", iv }, device, plain);
+  await kv.set(TOKEN_SEALED, { iv, data: new Uint8Array(data) });
+}
+
+/** @brief Liest das abgelegte Token, wenn es noch gilt; sonst null (und ein abgelaufenes oder kaputtes wird gelöscht). */
+export async function openToken(kv, now = Date.now(), subtle = globalThis.crypto.subtle) {
+  const sealed = await kv.get(TOKEN_SEALED),
+    device = await kv.get(TOKEN_DEVICE);
+  if (!sealed) return null;
+  try {
+    const saved = JSON.parse(
+      new TextDecoder().decode(await subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, device, sealed.data))
+    );
+    if (typeof saved?.token === "string" && saved.token && saved.until > now)
+      return { token: saved.token, until: saved.until };
+  } catch {}
+  await kv.del(TOKEN_SEALED);
+  return null;
 }

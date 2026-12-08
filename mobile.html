@@ -43,6 +43,26 @@
           <button type="submit" class="primary">Koppeln</button>
         </form>
         <p id="pair-error" class="error" role="alert"></p>
+        <details class="card guide">
+          <summary>So koppelst du dieses Handy</summary>
+          <ol>
+            <li>Am PC die Finance App öffnen und unter <b>Einstellungen › Handy-App</b> auf <b>Handy koppeln</b> tippen.</li>
+            <li>Hier oben wählen, wer dieses Handy nutzt.</li>
+            <li>
+              Den Code vom PC-Bildschirm abtippen. Leerzeichen, Bindestriche und Groß- oder Kleinschreibung sind egal; bei
+              einem Tippfehler nennt die App die Gruppe.
+            </li>
+            <li>Auf <b>Koppeln</b> tippen und danach eine eigene PIN für die App festlegen.</li>
+            <li>
+              Zum Schluss unter <b>Einstellungen › Gerät und Abgleich</b> einmal bei Google anmelden, mit dem Konto, das den
+              Ordner „Finanz-Handy“ sieht.
+            </li>
+          </ol>
+          <p>
+            Tipp: Im Chrome-Menü (⋮) <b>App installieren</b> bzw. <b>Zum Startbildschirm hinzufügen</b> wählen, dann
+            öffnet sich die Finanz-App wie eine eigene App.
+          </p>
+        </details>
       </section>
 
       <!-- App-Sperre (mobile-lock.mjs): Solange sie steht, ist keine Übersicht gezeichnet. -->
@@ -175,7 +195,38 @@
           <h2>Gerät und Abgleich</h2>
           <p id="device-info" class="muted"></p>
           <p class="muted">Der Abgleich läuft über Google Drive, auch wenn der PC aus ist.</p>
+          <p id="google-account" class="account" hidden>Angemeldet als <b id="google-email"></b></p>
+          <p id="google-note" class="hint" role="status"></p>
           <button id="login" type="button">Bei Google anmelden</button>
+          <button id="google-switch" type="button" hidden>Anderes Konto</button>
+          <details class="guide">
+            <summary>So verbindest du Google</summary>
+            <ol>
+              <li>
+                Auf <b>Bei Google anmelden</b> tippen und das Google-Konto wählen, das den Ordner „Finanz-Handy“ sieht. Bei
+                Philipp ist das sein eigenes Konto; dort legt der PC den Ordner beim ersten Abgleich an.
+              </li>
+              <li>
+                Für Andrea: Philipp gibt ihr den Ordner einmal frei. Am PC in
+                <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Google Drive</a>
+                „Finanz-Handy“ antippen, <b>Teilen</b> wählen und Andreas Konto als <b>Bearbeiter</b> eintragen. Danach
+                meldet sich Andrea hier mit ihrem eigenen Konto an.
+              </li>
+              <li>
+                Sind auf dem Handy mehrere Google-Konten angemeldet, das richtige antippen. Falsches Konto erwischt:
+                <b>Anderes Konto</b>.
+              </li>
+              <li>
+                Zeigt Google „Diese App wurde nicht von Google überprüft“, auf <b>Weiter</b> tippen und den Zugriff auf
+                Google Drive erlauben. Die App ist privat und nur für eingetragene Konten freigeschaltet.
+              </li>
+              <li>
+                Danach bleibt die App angemeldet: Sie merkt sich das Konto und holt den Zugang (gilt je eine Stunde) still
+                neu. Nur wenn Google eine Bestätigung will, steht hier ein Hinweis; dann einmal auf
+                <b>Bei Google anmelden</b> tippen.
+              </li>
+            </ol>
+          </details>
         </article>
         <article class="card">
           <h2>Assistent</h2>
@@ -184,6 +235,36 @@
             wird je Frage bei Anthropic; die Kosten stehen unter jeder Antwort. Der Schlüssel bleibt verschlüsselt auf
             diesem Handy.
           </p>
+          <details class="guide">
+            <summary>So bekommst du einen Claude-API-Schlüssel</summary>
+            <ol>
+              <li>
+                Die
+                <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer"
+                  >Claude-Konsole › API Keys</a
+                >
+                öffnen und anmelden.
+              </li>
+              <li>Auf <b>Create Key</b> tippen, als Namen zum Beispiel „Finanz-Handy“ eingeben und bestätigen.</li>
+              <li>
+                Den Schlüssel kopieren (er beginnt mit <code>sk-ant-</code> und wird nur dieses eine Mal angezeigt).
+              </li>
+              <li>
+                Hier unten einfügen und <b>Speichern</b> tippen. Leerzeichen und Zeilenumbrüche entfernt die App selbst
+                und prüft das Format sofort.
+              </li>
+              <li>
+                Guthaben und Abrechnung:
+                <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"
+                  >Claude-Konsole › Billing</a
+                >. Ohne Guthaben antwortet Claude nicht.
+              </li>
+            </ol>
+            <p>
+              Der Schlüssel bleibt verschlüsselt nur auf diesem Handy, nie im Drive und nie in der Akte. Im Zweifel in
+              der Konsole sperren und hier einen neuen eintragen.
+            </p>
+          </details>
           <form id="ask-key-form">
             <label
               >API-Schlüssel

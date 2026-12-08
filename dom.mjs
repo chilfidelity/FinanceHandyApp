@@ -18,6 +18,28 @@ export function action(text, onclick) {
   return button;
 }
 
+/**
+ * @brief Knöpfe mit data-copy="#ziel" kopieren Wert oder Text des Ziels in die Zwischenablage (Anleitungen:
+ * Adressen, Befehle). Einmal für die Seite verdrahten.
+ */
+export function wireCopyButtons(root = globalThis.document) {
+  root?.addEventListener?.("click", async (event) => {
+    const button = event.target.closest?.("button[data-copy]");
+    if (!button) return;
+    const target = root.querySelector(button.dataset.copy),
+      text = String(target?.value ?? target?.textContent ?? "").trim();
+    if (!text) return;
+    const label = (button.dataset.label ||= button.textContent);
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Kopiert ✓";
+    } catch {
+      button.textContent = "Bitte markieren und kopieren";
+    }
+    setTimeout(() => (button.textContent = label), 2000);
+  });
+}
+
 /** @brief Kennzahl mit Beschriftung und Erläuterung. */
 export function card(label, value, detail) {
   const node = tag("article");

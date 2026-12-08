@@ -9,7 +9,7 @@
  * Das Handy öffnet nie die Akte. Es liest die verschlüsselte Übersicht vom PC und schreibt eigene Journale und
  * Belege in den Drive-Ordner „Finanz-Handy“ (handy-phone.mjs). Ohne Netz wartet alles in der Warteschlange.
  * Inhalte stehen ausschließlich als Text auf der Seite. Die Anmeldung bei Google läuft als Umleitung ohne fremdes
- * Skript; das Zugriffstoken gilt eine Stunde und liegt nur in diesem Browser.
+ * Skript; das Zugriffstoken gilt höchstens eine Stunde und liegt verschlüsselt nur in diesem Browser.
  */
 import { tag, action } from "./dom.mjs";
 import { euros, MAX_TASK } from "./assistant.mjs";
@@ -17,7 +17,7 @@ import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
 import { phoneEngine, photoTarget } from "./handy-phone.mjs";
 import { lockDue, lockEngine } from "./handy-lock.mjs";
-import { DriveStore } from "./handy-store.mjs";
+import { DriveStore, accountEmail, authUrl, openToken, readAuthAnswer, renewDue, sealToken } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
 import { mountLock } from "./mobile-lock.mjs";
@@ -28,6 +28,8 @@ import {
   ask,
   buildRequest,
   checkQuestion,
+  cleanKey,
+  keyProblem,
   costText,
   loadKey,
   packText,
@@ -36,8 +38,7 @@ import {
 } from "./mobile-assistant.mjs";
 
 const el = (id) => document.getElementById(id);
-const TOKEN = "finanz-handy.token",
-  STATE = "finanz-handy.anmeldung",
+const STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
   PALETTE = "finanz-handy.farben",
   AWAY = "finanz-handy.zuletzt-offen",
@@ -81,17 +82,23 @@ const kv = {
   del: (key) => step("readwrite", (s) => s.delete(key))
 };
 
-// --- Anmeldung bei Google (OAuth-Umleitung, Antwort im Adressfragment)
-// Zugangstoken und Anmeldestatus nur im Sitzungsspeicher: Er übersteht die Umleitung zu Google im selben Tab,
-// ist aber weg, sobald die App geschlossen wird. Ein Drive-Token bleibt so nicht dauerhaft auf dem Handy liegen.
-// Damit das Handy nicht bei jedem Öffnen und nach jeder Stunde neu fragt: Wer schon angemeldet war (SIGNED, dauerhaft,
-// nur ein Merker ohne Token), bekommt beim Öffnen still ein neues Token (Google prompt=none, keine Eingabe). Klappt das
-// nicht, bleibt der Knopf „Bei Google anmelden“. RENEWED verhindert Schleifen: höchstens ein stiller Versuch je 10 Minuten.
+// --- Anmeldung bei Google (OAuth-Umleitung, Antwort im Adressfragment; reine Logik in handy-store.mjs)
+// Das Zugriffstoken gilt höchstens eine Stunde. Es liegt verschlüsselt in IndexedDB (eigener, nicht exportierbarer
+// Geräteschlüssel, sealToken), damit nicht jedes Öffnen der App einen Umweg über Google braucht; abgelaufen wird es
+// gelöscht. Die App-Sperre bleibt davon unberührt: Gesperrt wird nichts gelesen oder gezeichnet.
+// Wer schon angemeldet war (SIGNED, nur ein Merker), bekommt still ein neues Token (prompt=none, keine Eingabe), wenn
+// keines mehr gilt, es in weniger als fünf Minuten abläuft oder Drive es ablehnt (401). Mit geschickt wird immer das
+// gemerkte Konto (ACCOUNT, E-Mail) als login_hint: Ohne lehnt Google prompt=none ab, sobald mehr als ein Google-Konto
+// im Handy-Browser angemeldet ist. Lehnt Google den stillen Versuch ab, steht der Grund mit Fehlercode da, und erst nach
+// SILENT_PAUSE (2 Minuten) versucht es die App wieder (FAILED); nach Erfolg gilt die Pause nicht mehr.
 const SIGNED = "finanz-handy.google-angemeldet",
-  RENEWED = "finanz-handy.google-still",
-  SILENT_PAUSE = 10 * 60 * 1000;
+  ACCOUNT = "finanz-handy.google-konto",
+  FAILED = "finanz-handy.google-still-fehlgeschlagen",
+  TRIED = "finanz-handy.google-still",
+  TAB = "finanz-handy.bereich",
+  OLD_TOKEN = "finanz-handy.token";
 const area = (key) =>
-  [TOKEN, STATE, AWAY, RENEWED].includes(key) ? globalThis.sessionStorage : globalThis.localStorage;
+  [OLD_TOKEN, STATE, AWAY, TRIED, TAB].includes(key) ? globalThis.sessionStorage : globalThis.localStorage;
 function stored(key) {
   try {
     return area(key).getItem(key);
@@ -105,45 +112,81 @@ function remember(key, value) {
     else area(key).setItem(key, value);
   } catch {}
 }
-function readRedirect() {
-  const hash = location.hash.slice(1);
-  if (!/(?:^|&)(?:access_token|error)=/.test(hash)) return "";
-  const params = new URLSearchParams(hash),
-    expected = stored(STATE);
+remember(OLD_TOKEN, null); // frühere Fassung: Token im Sitzungsspeicher
+
+/** Token dieser Sitzung { token, until }; beim Start aus IndexedDB, nach der Anmeldung aus der Antwort. */
+let current = null,
+  authNote = "";
+function token() {
+  return current && current.until > Date.now() ? current.token : "";
+}
+async function keepToken(saved) {
+  current = saved;
+  try {
+    await sealToken(kv, saved);
+  } catch {}
+}
+/** Wertet die Rückkehr von Google aus. @return true, wenn diese Seite gerade ein neues Token bekommen hat */
+async function readRedirect() {
+  const answer = readAuthAnswer(location.hash.slice(1), stored(STATE));
+  if (!answer) return false;
   history.replaceState(null, "", location.pathname + location.search);
   remember(STATE, null);
-  // Stiller Versuch abgelehnt (etwa bei Google abgemeldet): kein Fehler, nur der Knopf zum Anmelden.
-  const silent = expected?.startsWith("still-");
-  if (params.get("error")) return silent ? "" : "Die Anmeldung bei Google wurde abgebrochen.";
-  if (!expected || params.get("state") !== expected)
-    return "Die Anmeldung ließ sich nicht bestätigen. Bitte noch einmal.";
-  const seconds = Number(params.get("expires_in")) || 3600;
-  remember(TOKEN, JSON.stringify({ token: params.get("access_token"), until: Date.now() + (seconds - 60) * 1000 }));
+  if (answer.error) {
+    authNote = answer.error;
+    if (answer.silent) remember(FAILED, String(Date.now()));
+    return false;
+  }
+  await keepToken({ token: answer.token, until: answer.until });
   remember(SIGNED, "1");
-  return "";
+  remember(FAILED, null);
+  authNote = "";
+  await learnAccount(true);
+  return true;
+}
+/** Merkt sich die E-Mail des angemeldeten Kontos für login_hint (nach der Anmeldung oder wenn sie noch fehlt). */
+async function learnAccount(fresh = false) {
+  if (!token() || (!fresh && stored(ACCOUNT))) return false;
+  const email = await accountEmail(token());
+  if (email && email !== stored(ACCOUNT)) {
+    remember(ACCOUNT, email);
+    return true;
+  }
+  return false;
+}
+/** Vergisst Token und Konto auf diesem Handy (Anderes Konto, Entkoppeln). */
+async function forgetGoogle() {
+  await keepToken(null);
+  for (const key of [SIGNED, ACCOUNT, FAILED, TRIED]) remember(key, null);
+  authNote = "";
 }
 /**
- * @brief Holt still ein neues Token, wenn das Handy schon angemeldet war und keines mehr gilt.
+ * @brief Holt still ein neues Token, wenn es nötig ist und gerade niemanden stört (renewDue).
  * @return true, wenn die Seite dafür kurz zu Google wechselt
  */
 function renewSilently() {
-  if (!GOOGLE_CLIENT_ID || token() || stored(SIGNED) !== "1" || !navigator.onLine) return false;
-  // Nicht mitten im Tippen wegleiten.
-  if (document.activeElement?.matches?.("input, textarea, select")) return false;
-  if (Date.now() - Number(stored(RENEWED) || 0) < SILENT_PAUSE) return false;
-  remember(RENEWED, String(Date.now()));
+  if (
+    !GOOGLE_CLIENT_ID ||
+    !renewDue({
+      signedIn: stored(SIGNED) === "1",
+      online: navigator.onLine,
+      visible: document.visibilityState !== "hidden",
+      // Nicht mitten im Tippen wegleiten und kein Gespräch mit Claude verlieren (es lebt nur in dieser Seite).
+      busy: Boolean(document.activeElement?.matches?.("input, textarea, select")) || asking || askHistory.length > 0,
+      until: current?.until || 0,
+      failedAt: Number(stored(FAILED) || 0),
+      triedAt: Number(stored(TRIED) || 0)
+    })
+  )
+    return false;
+  remember(TRIED, String(Date.now()));
+  // Weggang merken, damit die Rückkehr von Google nicht als Öffnen gilt (App-Sperre wie beim Verlassen), und den Bereich.
+  leave();
+  if (unlocked && tab !== "depot") remember(TAB, tab);
   login({ silent: true });
   return true;
 }
-function token() {
-  try {
-    const saved = JSON.parse(stored(TOKEN) || "null");
-    return saved && saved.until > Date.now() ? saved.token : "";
-  } catch {
-    return "";
-  }
-}
-function login({ silent = false } = {}) {
+function login({ silent = false, choose = false } = {}) {
   if (!GOOGLE_CLIENT_ID) {
     banner("Die Anmeldung ist noch nicht eingerichtet (Google-Client-ID fehlt, siehe docs/HANDY.md).");
     return;
@@ -152,16 +195,17 @@ function login({ silent = false } = {}) {
     (silent ? "still-" : "") +
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   remember(STATE, state);
-  const params = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID,
-    redirect_uri: location.origin + location.pathname,
-    response_type: "token",
-    scope: DRIVE_SCOPE,
-    include_granted_scopes: "true",
-    ...(silent ? { prompt: "none" } : {}),
-    state
-  });
-  location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + params);
+  location.assign(
+    authUrl({
+      clientId: GOOGLE_CLIENT_ID,
+      redirect: location.origin + location.pathname,
+      scope: DRIVE_SCOPE,
+      state,
+      silent,
+      choose,
+      hint: stored(ACCOUNT) || ""
+    })
+  );
 }
 
 // --- Darstellung: Helligkeit wie am PC Grau, Hell, Dunkel (ohne Wahl folgt sie dem Handy) und unabhängig davon die
@@ -191,9 +235,20 @@ let view = null,
 // Wer die Seite in derselben Sitzung neu lädt (etwa nach der Google-Anmeldung), war nicht weg: binnen LOCK_AFTER
 // (handy-lock.mjs) bleibt sie offen. Gemerkt wird nur der Zeitpunkt des Verlassens, nur für diesen Tab.
 {
-  const away = Number(stored(AWAY));
+  const away = Number(stored(AWAY)),
+    back = stored(TAB);
   remember(AWAY, null);
+  remember(TAB, null);
   unlocked = away > 0 && away <= Date.now() && !lockDue(away, Date.now());
+  // Zurück vom stillen Erneuern bei Google: im selben Bereich weiter.
+  if (unlocked && PANELS.includes(back)) tab = back;
+}
+/** Verlassen (oder kurz zu Google): Beträge verdecken, Zeitpunkt merken. Zurück nach LOCK_AFTER: erst entsperren. */
+function leave() {
+  overview.hide();
+  if (!unlocked) return;
+  hiddenAt ??= Date.now();
+  remember(AWAY, String(hiddenAt));
 }
 
 function banner(text) {
@@ -441,7 +496,7 @@ async function drawAsk() {
   el("ask-state").textContent = !pack
     ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
     : !key
-      ? "Für Antworten unter Einstellungen › Assistent deinen Claude-API-Schlüssel eintragen."
+      ? "Für Antworten unter Einstellungen › Assistent deinen Claude-API-Schlüssel eintragen (mit Anleitung)."
       : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · ${MODELS[chosenModel()].name}`;
   el("ask-send").disabled = asking || !pack || !key;
   el("ask-key-forget").hidden = !key;
@@ -497,22 +552,34 @@ function mountAsk() {
     askHistory = [];
     await drawAsk();
   };
+  const keyNote = (text, ok) => {
+    el("ask-key-note").className = ok ? "ok" : "error";
+    el("ask-key-note").textContent = text;
+  };
+  // Eingefügt wird oft mit Leerzeichen oder Zeilenumbruch: gleich entfernen und das Format sofort prüfen.
+  el("ask-key").oninput = () => {
+    const key = el("ask-key"),
+      clean = cleanKey(key.value);
+    if (clean !== key.value) key.value = clean;
+    const problemText = clean.length >= 7 ? keyProblem(clean) : "";
+    keyNote(problemText || (clean ? "Sieht gut aus. Jetzt „Speichern“ tippen." : ""), !problemText);
+  };
   el("ask-key-form").onsubmit = async (event) => {
     event.preventDefault();
     try {
-      if (el("ask-key").value.trim()) await saveKey(kv, el("ask-key").value);
+      if (cleanKey(el("ask-key").value)) await saveKey(kv, el("ask-key").value);
       remember(MODEL, el("ask-model").value);
       el("ask-key").value = "";
-      el("ask-key-note").textContent = "Gespeichert.";
+      keyNote("Gespeichert.", true);
     } catch (error) {
-      el("ask-key-note").textContent = error.message;
+      keyNote(error.message, false);
     }
     await drawAsk();
   };
   el("ask-key-forget").onclick = async () => {
     if (!confirm("API-Schlüssel von diesem Handy löschen?")) return;
     await saveKey(kv, "");
-    el("ask-key-note").textContent = "Gelöscht.";
+    keyNote("Gelöscht.", true);
     await drawAsk();
   };
 }
@@ -524,7 +591,8 @@ function wipe() {
   taxShown = "";
   overview.wipe();
   for (const id of ["tax-rows", "cash-list", "shop-list", "shop-suggest", "doc-list"]) el(id).replaceChildren();
-  for (const id of ["device-info", "sync-state", "shop-note", "overview-empty"]) el(id).textContent = "";
+  for (const id of ["device-info", "sync-state", "shop-note", "overview-empty", "google-email", "google-note"])
+    el(id).textContent = "";
   banner("");
 }
 /** Sperrt sofort: Daten aus dem Dokument, Sperrbildschirm zeigen. */
@@ -576,8 +644,18 @@ async function draw() {
       "Der Ordner „Finanz-Handy“ ist in deinem Drive nicht zu sehen. Am PC einmal abgleichen bzw. den Ordner freigeben.",
     Failed: "Google Drive antwortet gerade nicht wie erwartet. Später noch einmal."
   };
-  banner(messages[problem] || "");
+  // Lehnte Google zuletzt ab, steht der Grund (mit Fehlercode) statt des allgemeinen Hinweises da.
+  banner(problem === "AuthNeeded" && authNote ? authNote : messages[problem] || "");
+  drawGoogle();
+}
+/** Einstellungen › Gerät und Abgleich: angemeldetes Konto, Hinweis von Google, Knöpfe. */
+function drawGoogle() {
+  const account = stored(ACCOUNT) || "";
+  el("google-account").hidden = !account;
+  el("google-email").textContent = account;
+  el("google-note").textContent = authNote;
   el("login").hidden = problem !== "AuthNeeded" && Boolean(token());
+  el("google-switch").hidden = !account && stored(SIGNED) !== "1";
 }
 
 /** Senden und holen. Fehler werden zum sichtbaren Zustand, nichts geht verloren. */
@@ -585,6 +663,7 @@ async function sync() {
   if (syncing || !(await engine.status()).paired) return;
   syncing = true;
   el("sync-state").textContent = syncText();
+  let renewing = false;
   try {
     await engine.flush();
     await engine.pull();
@@ -593,9 +672,14 @@ async function sync() {
     problem =
       error.name in { Offline: 1, AuthNeeded: 1, Forbidden: 1, NoFolder: 1, Missing: 1 } ? error.name : "Failed";
     if (problem === "Missing") problem = "NoFolder";
+    if (problem === "AuthNeeded") {
+      // Abgelaufen oder von Google abgelehnt (401): Token weg und, wenn es niemanden stört, still ein neues holen.
+      if (current) await keepToken(null);
+      renewing = renewSilently();
+    }
   } finally {
     syncing = false;
-    await draw();
+    if (!renewing) await draw();
   }
 }
 let soon = null;
@@ -683,7 +767,13 @@ function mount() {
     remember(PALETTE, el("palette").value || null);
     applyTheme();
   };
+  // Den Weggang zu Google merkt pagehide (leave); binnen zwei Minuten zurück heißt keine neue PIN.
   el("login").onclick = () => login();
+  // Anderes Konto: Token und gemerktes Konto vergessen, bei Google die Kontoauswahl zeigen.
+  el("google-switch").onclick = async () => {
+    await forgetGoogle();
+    login({ choose: true });
+  };
   mountAsk();
   /** Entkoppeln löscht Schlüssel, Daten und die Sperre des Handys; auf dem Drive bleibt alles liegen. */
   async function unpair(question) {
@@ -691,8 +781,7 @@ function mount() {
     await engine.unpair();
     await saveKey(kv, "");
     await lock.reset();
-    remember(TOKEN, null);
-    remember(SIGNED, null);
+    await forgetGoogle();
     unlocked = false;
     wipe();
     await draw();
@@ -719,36 +808,35 @@ function mount() {
     problem = "Offline";
     draw();
   });
-  // Verlassen: Beträge verdecken, Zeitpunkt merken. Zurück nach LOCK_AFTER: erst wieder entsperren.
-  const leave = () => {
-    overview.hide();
-    if (!unlocked) return;
-    hiddenAt ??= Date.now();
-    remember(AWAY, String(hiddenAt));
-  };
   addEventListener("pagehide", leave);
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "hidden") return leave();
     if (unlocked && lockDue(hiddenAt, Date.now())) await lockNow();
     hiddenAt = null;
     remember(AWAY, null);
-    // Token nach einer Stunde abgelaufen: still erneuern statt „bitte anmelden“ (merkt sich den Weggang wie beim Verlassen).
-    if (renewSilently()) return leave();
+    // Token abgelaufen oder bald fällig: still erneuern statt „bitte anmelden“ (merkt sich den Weggang wie beim Verlassen).
+    if (renewSilently()) return;
     sync();
   });
   setInterval(() => document.visibilityState === "visible" && sync(), 60000);
 }
 
 async function start() {
-  const message = readRedirect();
-  // Geöffnet ohne gültiges Token, aber schon einmal angemeldet: erst still bei Google holen.
-  if (!message && renewSilently()) return;
+  // Token vom letzten Mal (verschlüsselt in IndexedDB), falls es noch gilt; eine Antwort von Google ersetzt es.
+  try {
+    current = await openToken(kv);
+  } catch {}
+  const fresh = await readRedirect();
+  // Ohne gültiges Token (oder bald fällig), aber schon einmal angemeldet: erst still bei Google holen.
+  if (!fresh && renewSilently()) return;
   applyTheme();
   mount();
   await draw();
-  if (message) banner(message);
+  if (authNote) banner(authNote);
   if (!navigator.onLine) problem = "Offline";
   await sync();
+  // Frühere Fassung ohne gemerktes Konto: E-Mail einmal nachholen (für login_hint).
+  if ((await learnAccount()) && view) drawGoogle();
   // Nur die Programmdateien werden für offline zwischengespeichert, nie Daten (mobile-sw.js).
   try {
     await navigator.serviceWorker?.register("mobile-sw.js");

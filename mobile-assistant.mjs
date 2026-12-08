@@ -318,12 +318,28 @@ async function call(key, request, fetcher) {
 const DEVICE_KEY = "assistent.geraeteschluessel",
   SEALED = "assistent.apischluessel";
 
+/** @brief Eingefügter Schlüssel ohne Leerzeichen und Zeilenumbrüche (beim Kopieren am Handy oft mit dabei). */
+export const cleanKey = (text) => String(text || "").replace(/\s+/g, "");
+
+/** @brief Was an einem (bereinigten) Schlüssel nicht stimmt, oder "" wenn er wie ein Claude-API-Schlüssel aussieht. */
+export function keyProblem(text) {
+  const key = cleanKey(text);
+  if (!key) return "";
+  if (!key.startsWith("sk-ant-"))
+    return key.startsWith("sk-")
+      ? "Das ist kein Claude-API-Schlüssel (der beginnt mit sk-ant-), eher einer von einem anderen Anbieter."
+      : "Das sieht nicht wie ein Claude-API-Schlüssel aus: Er beginnt mit sk-ant-. Bitte den ganzen Schlüssel aus der Claude-Konsole kopieren.";
+  if (!/^sk-ant-[\w-]{20,}$/.test(key))
+    return "Der Schlüssel ist unvollständig oder enthält fremde Zeichen. Bitte in der Claude-Konsole noch einmal ganz kopieren und hier einfügen.";
+  return "";
+}
+
 /** @brief Speichert den API-Schlüssel verschlüsselt (kv wie in mobile.mjs). Leer = löschen. */
 export async function saveKey(kv, key, subtle = globalThis.crypto.subtle) {
-  const text = String(key || "").trim();
+  const text = cleanKey(key);
   if (!text) return kv.del(SEALED);
-  if (!/^sk-ant-[\w-]{20,}$/.test(text))
-    throw new Error("Das sieht nicht wie ein Claude-API-Schlüssel aus (beginnt mit sk-ant-).");
+  const problem = keyProblem(text);
+  if (problem) throw new Error(problem);
   let device = await kv.get(DEVICE_KEY);
   if (!device) {
     device = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
