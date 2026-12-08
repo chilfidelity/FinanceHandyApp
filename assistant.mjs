@@ -232,6 +232,10 @@ export function blankWork() {
     accountLabels: {},
     bankImports: [],
     bankRules: [],
+    // Dateieingang: schon gezeigte Drive-Dateien (drive-inbox.mjs) und je Datei Entscheidung und Claudes Empfehlung
+    // (intake-memory.mjs), damit nichts zweimal vorgeschlagen oder geprüft wird. Nur Prüfsumme, Name und Tag.
+    driveSeen: {},
+    intakeMemory: {},
     taxReturns: {},
     taxReviews: {},
     // Klärpunkte mit der Steuerberatung (tax-issues.mjs): von Hand, im Chat oder abgeleitete mit Status
