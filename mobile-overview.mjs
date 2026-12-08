@@ -256,7 +256,15 @@ export function mountOverview(el, { openInvest }) {
       el("reveal").setAttribute("aria-pressed", "false");
       for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings"])
         el(id).replaceChildren();
-      for (const id of ["wealth-net", "wealth-note", "invest-total", "invest-sum", "invest-note", "house-title", "house-rest"])
+      for (const id of [
+        "wealth-net",
+        "wealth-note",
+        "invest-total",
+        "invest-sum",
+        "invest-note",
+        "house-title",
+        "house-rest"
+      ])
         el(id).textContent = "";
     }
   };

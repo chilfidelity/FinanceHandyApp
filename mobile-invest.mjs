@@ -60,7 +60,9 @@ const stampText = (iso) => {
     : when.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 };
 const monthText = (value) => {
-  const [y, m] = String(value || "").split("-").map(Number);
+  const [y, m] = String(value || "")
+    .split("-")
+    .map(Number);
   return y && m ? new Date(y, m - 1, 1).toLocaleDateString("de-DE", { month: "short", year: "numeric" }) : "";
 };
 
@@ -326,7 +328,11 @@ export function mountInvest(el, { engine, changed }) {
       if (!market) return [tag("p", "Die Marktlage kommt mit der nächsten Übersicht vom PC.", "muted")];
       const lage = tag("article", null, "card market-card");
       lage.append(...head("Marktlage", INFO.market, "info-market"));
-      const words = { steigt: "Liquidität steigt", sinkt: "Liquidität sinkt", uneinheitlich: "Liquidität uneinheitlich" };
+      const words = {
+        steigt: "Liquidität steigt",
+        sinkt: "Liquidität sinkt",
+        uneinheitlich: "Liquidität uneinheitlich"
+      };
       const mood = market.ampel
         ? `${market.ampel.label}: ${market.ampel.mood}` + (market.ampel.counts ? ` (${market.ampel.counts})` : "")
         : "";
@@ -339,14 +345,19 @@ export function mountInvest(el, { engine, changed }) {
         )
       );
       const tiles = tag("div", null, "trend-tiles");
-      tiles.append(trendTile("Globale Liquidität", market.liquidity.global), trendTile("M2-Index", market.liquidity.m2));
+      tiles.append(
+        trendTile("Globale Liquidität", market.liquidity.global),
+        trendTile("M2-Index", market.liquidity.m2)
+      );
       lage.append(tiles);
       const out = [lage],
         agent = market.agent,
         box = tag("article", null, "card agent-card");
       box.append(tag("h2", "Markt-Agent"));
       if (!agent) {
-        box.append(tag("p", "Noch kein Bericht. Den Markt-Agenten startest du am PC unter Investment › Watchlist.", "muted"));
+        box.append(
+          tag("p", "Noch kein Bericht. Den Markt-Agenten startest du am PC unter Investment › Watchlist.", "muted")
+        );
         out.push(box);
         return out;
       }
@@ -420,7 +431,9 @@ export function mountInvest(el, { engine, changed }) {
       box.append(...head("Watchlist", INFO.watch, "info-watch"));
       if (!views) return [tag("p", "Die Watchlist kommt mit der nächsten Übersicht vom PC.", "muted")];
       if (!items.length) {
-        box.append(tag("p", "Noch keine Kandidaten. Die Watchlist pflegst du am PC unter Investment › Watchlist.", "muted"));
+        box.append(
+          tag("p", "Noch keine Kandidaten. Die Watchlist pflegst du am PC unter Investment › Watchlist.", "muted")
+        );
         return [box];
       }
       if (statuses.length > 1) {
@@ -538,18 +551,18 @@ export function mountInvest(el, { engine, changed }) {
         box.append(note);
       }
       if (plan.sheetDiffers)
-        box.append(tag("p", "Die Arbeitsmappe nennt inzwischen andere Ziele. Abgleichen kannst du das am PC.", "muted"));
-      const scale = Math.max(
-        0.05,
-        ...plan.blocks.map((b) => Math.max(b.share ?? 0, b.target / FULL))
-      ) * 1.08;
+        box.append(
+          tag("p", "Die Arbeitsmappe nennt inzwischen andere Ziele. Abgleichen kannst du das am PC.", "muted")
+        );
+      const scale = Math.max(0.05, ...plan.blocks.map((b) => Math.max(b.share ?? 0, b.target / FULL))) * 1.08;
       const rows = tag("ul", null, "rows goal-rows");
       rows.append(...plan.blocks.map((b) => goalRow(b.name, b.share, b.target, b.actual, b.soll, scale, b.klass)));
       box.append(rows);
       if (plan.classes.length > 1 && plan.base) {
         const more = tag("details", null, "positions"),
           classRows = tag("ul", null, "rows goal-rows"),
-          classScale = Math.max(0.05, ...plan.classes.map((c) => Math.max(c.actual / plan.base, c.target / FULL))) * 1.08;
+          classScale =
+            Math.max(0.05, ...plan.classes.map((c) => Math.max(c.actual / plan.base, c.target / FULL))) * 1.08;
         more.append(tag("summary", "Nach Klasse"));
         classRows.append(
           ...plan.classes.map((c) => goalRow(c.name, c.actual / plan.base, c.target, c.actual, c.soll, classScale))
@@ -580,9 +593,7 @@ export function mountInvest(el, { engine, changed }) {
     sum.setAttribute("role", "status");
     error.setAttribute("role", "alert");
     form.append(tag("h2", "Ziele ändern"));
-    form.append(
-      tag("p", "Ziele in Prozent, zusammen genau 100 %. Der PC prüft beim Übernehmen noch einmal.", "muted")
-    );
+    form.append(tag("p", "Ziele in Prozent, zusammen genau 100 %. Der PC prüft beim Übernehmen noch einmal.", "muted"));
     const update = () => {
       const check = planChange(plan, editing.inputs);
       sum.textContent = check.sumProblem || "Summe " + percentText(check.sum) + " ✓";
@@ -601,7 +612,9 @@ export function mountInvest(el, { engine, changed }) {
       };
       const name = tag("span", b.name);
       label.append(name);
-      label.append(tag("small", "jetzt " + percentText(b.target) + (b.share !== null ? " · Ist " + percent(b.share) : "")));
+      label.append(
+        tag("small", "jetzt " + percentText(b.target) + (b.share !== null ? " · Ist " + percent(b.share) : ""))
+      );
       const unit = tag("span", null, "unit-field");
       unit.append(input, tag("span", "%", "unit"));
       label.append(unit);
