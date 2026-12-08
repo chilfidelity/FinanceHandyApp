@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <title>Finance</title>
-  <!-- Eigenes Motiv: geprägte Silbermünze mit schwarzem F und dem Punkt aus "Finance." -->
+  <title>Phinance</title>
+  <!-- Eigenes Motiv: geprägte Silbermünze mit schwarzem griechischem Phi (Φ, „Ph“ wie Philipp) mittig auf der Münze -->
   <defs>
     <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#fbfcfd"/>
@@ -13,6 +13,11 @@
       <stop offset="1" stop-color="#989fa8"/>
     </radialGradient>
     <clipPath id="coin"><circle cx="128" cy="124" r="96"/></clipPath>
+    <!-- Phi wie in einer Antiqua: Stamm mit Serifen, Ring an den Seiten breit, oben und unten schmal -->
+    <g id="phi">
+      <path d="M98 64h44v9c-8 1-10 3-10 9v88c0 6 2 8 10 9v9H98v-9c8-1 10-3 10-9V82c0-6-2-8-10-9z"/>
+      <path fill-rule="evenodd" d="M66 126a54 40 0 1 0 108 0a54 40 0 1 0-108 0zM91 126a29 31 0 1 0 58 0a29 31 0 1 0-58 0z"/>
+    </g>
   </defs>
   <circle cx="128" cy="133" r="120" fill="#555c65"/>
   <circle cx="128" cy="124" r="120" fill="url(#rim)"/>
@@ -20,8 +25,7 @@
   <circle cx="128" cy="124" r="98" fill="#7c838c"/>
   <circle cx="128" cy="126" r="95" fill="url(#face)"/>
   <path d="M20 96 120 12h34L20 130z" fill="#fff" opacity=".22" clip-path="url(#coin)"/>
-  <path d="M83 67h91v37h-12c-2-13-7-18-20-18h-25v30h18c9 0 12-4 14-13h11v45h-11c-2-9-5-13-14-13h-18v34c0 7 3 9 14 10v11H83v-11c9-1 12-3 12-10V88c0-7-3-9-12-10z" fill="#f6f8fa" transform="translate(0 3)"/>
-  <path d="M83 67h91v37h-12c-2-13-7-18-20-18h-25v30h18c9 0 12-4 14-13h11v45h-11c-2-9-5-13-14-13h-18v34c0 7 3 9 14 10v11H83v-11c9-1 12-3 12-10V88c0-7-3-9-12-10z" fill="#14161a"/>
-  <circle cx="165" cy="178" r="14" fill="#14161a"/>
-  <circle cx="165" cy="178" r="10" fill="#eea7a0"/>
+  <!-- Mitte der Münze (128, 126 inkl. Prägeschatten): Phi um 8 nach rechts, 1 nach oben -->
+  <use href="#phi" fill="#f6f8fa" transform="translate(8 2)"/>
+  <use href="#phi" fill="#14161a" transform="translate(8 -1)"/>
 </svg>
