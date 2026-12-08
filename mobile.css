@@ -761,7 +761,7 @@ button.wide {
   width: 100%;
   margin: 0.4rem 0;
 }
-#tab-depot {
+#tab-invest {
   --area: var(--area-depot);
 }
 .depot-card {
@@ -1096,4 +1096,351 @@ button.wide {
 }
 .hint:empty {
   display: none;
+}
+.hint ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+/* Investment (mobile-invest.mjs, 08.12.2026): Abkürzungen auf der Übersicht, vier Unterreiter, kurze Karten. */
+.invest-links {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+.invest-links button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: 56px;
+  padding: 0.35rem 0.1rem;
+  border-radius: 12px;
+  border-color: var(--rule-strong);
+  background: var(--paper);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.invest-links button span {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.seg-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.seg-4 button {
+  padding: 0.3rem 0.1rem;
+  font-size: 0.86rem;
+}
+@media (max-width: 359px) {
+  .seg-4,
+  .invest-links {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.card-head h2 {
+  margin: 0;
+}
+#invest-depot .card,
+#invest-market .card,
+#invest-watch .card,
+#invest-plan .card {
+  --kpi: var(--area-depot);
+}
+#invest-depot .invest-beta {
+  --kpi: var(--series-1);
+}
+#invest-depot .invest-alpha {
+  --kpi: var(--series-2);
+}
+#invest-depot .invest-krypto {
+  --kpi: var(--area-crypto);
+}
+#invest-depot .invest-child {
+  --kpi: var(--series-3);
+}
+.depot-chips {
+  margin: 0.7rem 0 0;
+}
+.chip[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  font-weight: 700;
+}
+.stack {
+  display: flex;
+  height: 12px;
+  margin: 0.3rem 0 0.3rem;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--soft-2);
+}
+.stack i {
+  display: block;
+  height: 100%;
+  background: var(--series-1);
+}
+.stack i + i {
+  border-left: 2px solid var(--paper);
+}
+.stack .stack-alpha {
+  background: var(--series-2);
+}
+.stack .stack-krypto {
+  background: var(--area-crypto);
+}
+.stack .stack-child {
+  background: var(--series-3);
+}
+.stack .stack-ib {
+  background: var(--fill);
+}
+.spark {
+  display: block;
+  width: 100%;
+  height: 64px;
+  margin: 0.2rem 0 0.1rem;
+}
+.spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  vector-effect: non-scaling-stroke;
+}
+.spark-area {
+  fill: var(--accent-soft);
+  stroke: none;
+}
+.spark-text {
+  margin: 0 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.lead {
+  font-weight: 600;
+  margin: 0.4rem 0 0.6rem;
+}
+.trend-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+.trend-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: var(--soft);
+  border-left: 4px solid var(--rule-strong);
+}
+.trend-tile small {
+  color: var(--muted);
+}
+.trend-tile span {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.trend-tile.trend-bullish {
+  border-left-color: var(--positive);
+}
+.trend-tile.trend-bullish b {
+  color: var(--positive);
+}
+.trend-tile.trend-bearish {
+  border-left-color: var(--negative);
+}
+.trend-tile.trend-bearish b {
+  color: var(--negative);
+}
+/* Stufen des Markt-Agenten: Wort und Farbe, die Farbe steht nie allein. */
+.market-level {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--soft-2);
+  color: var(--ink);
+}
+.level-erhoeht {
+  background: var(--negative-soft);
+  color: var(--negative);
+}
+.level-beobachten {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.level-unauffaellig {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+.level-counts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.2rem 0 0.4rem;
+  padding: 0;
+}
+.agent-row,
+.watch-row {
+  display: block !important;
+  padding: 0 !important;
+}
+.agent-row summary,
+.watch-row summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.4rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+.agent-row summary::-webkit-details-marker,
+.watch-row summary::-webkit-details-marker {
+  display: none;
+}
+.agent-row summary::after,
+.watch-row summary::after {
+  content: "›";
+  flex: none;
+  color: var(--muted);
+  font-size: 1.2rem;
+  transition: transform 0.15s;
+}
+.agent-row details[open] summary::after,
+.watch-row details[open] summary::after {
+  transform: rotate(90deg);
+}
+.agent-name {
+  font-weight: 600;
+  flex: 1;
+}
+.agent-row details > p,
+.watch-row details > p {
+  margin: 0.2rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+.sources {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.watch-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.watch-title small {
+  color: var(--muted);
+  flex-basis: auto;
+}
+.watch-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  flex: none;
+}
+.score-bar {
+  display: flex;
+  gap: 2px;
+}
+.score-bar i {
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--soft-2);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.score-bar i.on {
+  background: var(--accent);
+  box-shadow: none;
+}
+.score-parts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  font-size: 0.92rem;
+}
+/* Zielplan: Ist-Balken mit Ziel-Strich */
+.goal-row b {
+  font-size: 0.95rem;
+}
+.track.goal {
+  height: 12px;
+  border-radius: 6px;
+  overflow: visible;
+}
+.track.goal i {
+  border-radius: 6px;
+}
+.target-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--ink-strong);
+}
+.plan-sum {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.plan-field {
+  display: grid;
+  grid-template-columns: 1fr 6.5rem;
+  grid-template-areas: "name field" "info field";
+  align-items: center;
+  gap: 0 0.6rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--rule);
+  margin: 0;
+}
+.plan-field > span:first-child {
+  grid-area: name;
+  overflow-wrap: anywhere;
+}
+.plan-field > small {
+  grid-area: info;
+  color: var(--muted);
+  font-weight: 400;
+}
+.unit-field {
+  grid-area: field;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.unit-field input {
+  margin-top: 0 !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.plan-edit > label:last-of-type {
+  margin-top: 0.8rem;
+}
+.plan-edit .wide {
+  margin-top: 0.5rem;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

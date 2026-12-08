@@ -20,6 +20,7 @@ import { lockDue, lockEngine } from "./handy-lock.mjs";
 import { DriveStore, accountEmail, authUrl, openToken, readAuthAnswer, renewDue, sealToken } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
+import { mountInvest } from "./mobile-invest.mjs";
 import { mountLock } from "./mobile-lock.mjs";
 import { renderMarkdown } from "./markdown.mjs";
 import {
@@ -43,11 +44,11 @@ const STATE = "finanz-handy.anmeldung",
   PALETTE = "finanz-handy.farben",
   AWAY = "finanz-handy.zuletzt-offen",
   MODEL = "finanz-handy.modell",
-  // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, die Depotansicht
+  // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, Investment
   // gehört zur Übersicht, Einstellungen sind ein eigener Tab statt eines Kastens auf der Übersicht.
-  PANELS = ["overview", "depot", "cash", "docs", "ask", "shop", "settings"],
+  PANELS = ["overview", "invest", "cash", "docs", "ask", "shop", "settings"],
   NAV = {
-    overview: ["overview", "depot"],
+    overview: ["overview", "invest"],
     add: ["cash", "docs"],
     ask: ["ask"],
     shop: ["shop"],
@@ -182,7 +183,7 @@ function renewSilently() {
   remember(TRIED, String(Date.now()));
   // Weggang merken, damit die Rückkehr von Google nicht als Öffnen gilt (App-Sperre wie beim Verlassen), und den Bereich.
   leave();
-  if (unlocked && tab !== "depot") remember(TAB, tab);
+  if (unlocked && tab !== "invest") remember(TAB, tab);
   login({ silent: true });
   return true;
 }
@@ -260,7 +261,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const shortDate = (date) => (/^\d{4}-\d\d-\d\d/.test(date) ? `${date.slice(8, 10)}.${date.slice(5, 7)}.` : date);
-/** Zeigt einen Bereich; die Depotansicht gehört zur Übersicht (die Leiste unten bleibt dort). */
+/** Zeigt einen Bereich; Investment gehört zur Übersicht (die Leiste unten bleibt dort). */
 function showTab(name) {
   tab = name;
   for (const code of PANELS) el("tab-" + code).hidden = code !== name;
@@ -271,7 +272,18 @@ function showTab(name) {
   el("add-switch").hidden = !adding;
   for (const code of NAV.add) el("to-" + code).setAttribute("aria-pressed", String(code === name));
 }
-const overview = mountOverview(el, { show: showTab });
+const invest = mountInvest(el, {
+  engine,
+  // Zielplan geändert: sofort neu zeichnen, kurz danach senden (wie jede Änderung am Handy).
+  changed: () => write(() => "")
+});
+const overview = mountOverview(el, {
+  openInvest(segment, depot) {
+    showTab("invest");
+    invest.open(segment, depot);
+    globalThis.scrollTo?.(0, 0);
+  }
+});
 
 function syncText() {
   if (!view) return "";
@@ -296,6 +308,7 @@ function drawOverview(o) {
     : "Noch keine Übersicht vom PC. Am PC unter Einstellungen › Handy-App einmal „Mit Handys abgleichen“ tippen, dann hier neu laden.";
   el("tax-card").hidden = !o?.tax?.length;
   overview.draw(o);
+  invest.draw(view);
   if (!o) return;
   drawTax(o);
 }
@@ -590,6 +603,7 @@ function wipe() {
   el("ask-log").replaceChildren();
   taxShown = "";
   overview.wipe();
+  invest.wipe();
   for (const id of ["tax-rows", "cash-list", "shop-list", "shop-suggest", "doc-list"]) el(id).replaceChildren();
   for (const id of ["device-info", "sync-state", "shop-note", "overview-empty", "google-email", "google-note"])
     el(id).textContent = "";
@@ -698,6 +712,7 @@ async function write(run) {
 
 function mount() {
   el("nav-overview").onclick = () => showTab("overview");
+  el("invest-back").onclick = () => showTab("overview");
   el("nav-add").onclick = () => showTab(lastAdd);
   el("nav-ask").onclick = () => showTab("ask");
   el("nav-shop").onclick = () => showTab("shop");

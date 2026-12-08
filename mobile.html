@@ -126,6 +126,13 @@
           <p id="invest-sum" class="muted"></p>
           <ul id="invest-rows" class="rows"></ul>
           <p id="invest-note" class="muted"></p>
+          <!-- Abkürzungen in den Bereich Investment (mobile-invest.mjs): je Ansicht ein Tipp. -->
+          <div class="invest-links" role="group" aria-label="Investment öffnen">
+            <button id="open-depot" type="button"><span aria-hidden="true">▤</span>Depot</button>
+            <button id="open-market" type="button"><span aria-hidden="true">☀</span>Markt</button>
+            <button id="open-watch" type="button"><span aria-hidden="true">☆</span>Watchlist</button>
+            <button id="open-plan" type="button"><span aria-hidden="true">◎</span>Zielplan</button>
+          </div>
         </article>
         <article id="house-card" class="card" hidden>
           <div class="month-head">
@@ -311,16 +318,21 @@
         </article>
       </section>
 
-      <!-- Depotansicht (mobile-overview.mjs): je Depot alle Positionen, nur lesen. -->
-      <section id="tab-depot" class="tab" hidden>
-        <button id="depot-back" type="button" class="back">← Übersicht</button>
-        <h1 id="depot-title">Depot</h1>
-        <p id="depot-meta" class="muted"></p>
-        <article class="card depot-card">
-          <p class="big" id="depot-total"></p>
-          <ul id="depot-rows" class="rows"></ul>
-        </article>
-        <p class="muted">Nur lesen. Werte und Stand kommen vom PC; G/V steht da, wo der PC sie kennt.</p>
+      <!-- Investment (mobile-invest.mjs, 08.12.2026): vier Unterreiter statt einer langen Seite, kurze Karten,
+           Erklärungen hinter „i“, Details zum Aufklappen. Gehört zur Übersicht (die Leiste unten bleibt dort). -->
+      <section id="tab-invest" class="tab" hidden>
+        <button id="invest-back" type="button" class="back">← Übersicht</button>
+        <h1>Investment</h1>
+        <nav class="seg seg-4" aria-label="Investment-Ansichten">
+          <button id="seg-depot" type="button" aria-pressed="true">Depot</button
+          ><button id="seg-market" type="button" aria-pressed="false">Markt</button
+          ><button id="seg-watch" type="button" aria-pressed="false">Watchlist</button
+          ><button id="seg-plan" type="button" aria-pressed="false">Zielplan</button>
+        </nav>
+        <div id="invest-depot"></div>
+        <div id="invest-market" hidden></div>
+        <div id="invest-watch" hidden></div>
+        <div id="invest-plan" hidden></div>
       </section>
 
       <!-- „Erfassen“: Bar bezahlt und Beleg in einem Tab, der Schalter wählt. -->

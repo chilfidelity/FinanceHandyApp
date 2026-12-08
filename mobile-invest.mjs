@@ -1,0 +1,676 @@
+/** @file mobile-invest.mjs
+ * @brief Handy-App, Investment: vier Unterreiter statt einer langen Seite (Philipp, 08.12.2026: „smartes Menü, nicht
+ * überladen, nicht so viel runterscrollen“). Depot mit Wertverlauf, Markt (Marktlage und Markt-Agent), Watchlist mit
+ * eigenem Score und Zielplan gegen Ist mit „Ziele ändern“. Je Reiter kurze Karten, Erklärungen hinter „i“, Details
+ * zum Aufklappen. Alle Inhalte als Text; Grafiken sind versteckt, weil die Werte daneben als Text stehen.
+ *
+ * Die Daten kommen geprüft aus handy-phone.mjs (investmentOf) und handy-invest-view.mjs (investViewsOf). Geändert wird
+ * nur der Zielplan, mit derselben Prüfung wie am PC; die Änderung geht über den Abgleich an den PC (engine.changePlan).
+ * Keine Anlageberatung: Score und Zielplan sind Philipps eigene Einordnung und Planung, der Markt-Agent beschreibt nur.
+ */
+import { tag, action } from "./dom.mjs";
+import { euros } from "./assistant.mjs";
+import { investmentOf } from "./handy-phone.mjs";
+import {
+  LEVELS,
+  MAX_REASON,
+  PARTS,
+  STATUS,
+  investViewsOf,
+  percentInput,
+  planChange,
+  seriesChange
+} from "./handy-invest-view.mjs";
+import { FULL, percentText } from "./target-plan.mjs";
+
+/** Unterreiter: Kennung und Beschriftung. */
+export const SEGMENTS = { depot: "Depot", market: "Markt", watch: "Watchlist", plan: "Zielplan" };
+const TOP = 5, // so viele Positionen stehen offen da, der Rest hinter „Alle … Positionen“
+  SVG = "http://www.w3.org/2000/svg";
+const INFO = {
+  depot:
+    "Wert je Depot mit Verlauf aus den Depotständen am PC (Krypto aus CoinTracking). Die Linie zeigt die Entwicklung " +
+    "vom ersten bis zum letzten Stand; Einzahlungen zählen darin mit. Nur lesen.",
+  market:
+    "Marktlage: Markt-Ampel aus der Arbeitsmappe und der Trend der Liquidität, nur eine Beschreibung der Linien. " +
+    "Markt-Agent: Meldungen und Risiken zu deinen Positionen mit Quellen. Er ist kein Anlageberater und sagt nicht " +
+    "kaufen, behalten oder verkaufen. Einen neuen Lauf startest du am PC (Investment › Watchlist).",
+  watch:
+    "Dein eigener Score 0 bis 10: Gewinnstetigkeit bis 4, Wachstum bis 3, KGV bis 3. Höchster Score zuerst. Er ordnet " +
+    "nur nach deinen Kriterien und ist keine Kauf- oder Verkaufsempfehlung. Pflegen kannst du ihn am PC.",
+  plan:
+    "Dein Zielplan für Beta gegen den Ist-Stand. Der Balken ist der Ist-Anteil, der Strich dein Ziel. „fehlt“ und " +
+    "„über Ziel“ sind reine Rechnung mit deinem Plan, keine Empfehlung. Neue Ziele gehen beim nächsten Abgleich an " +
+    "den PC und werden dort wie von Hand geprüft (Summe genau 100 %)."
+};
+
+const percent = (share, digits = 1) =>
+  share.toLocaleString("de-DE", { style: "percent", maximumFractionDigits: digits });
+const signedPercent = (share) => (share > 0 ? "+" : share < 0 ? "−" : "") + percent(Math.abs(share));
+const signed = (cents) => (cents > 0 ? "+" : cents < 0 ? "−" : "") + euros(Math.abs(cents));
+const tone = (value) => (value > 0 ? "plus" : value < 0 ? "minus" : "");
+const dayText = (date, short = false) =>
+  /^\d{4}-\d\d-\d\d/.test(date || "")
+    ? `${date.slice(8, 10)}.${date.slice(5, 7)}.` + (short ? "" : date.slice(0, 4))
+    : "";
+const stampText = (iso) => {
+  const when = new Date(iso);
+  return Number.isNaN(when.getTime())
+    ? ""
+    : when.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+};
+const monthText = (value) => {
+  const [y, m] = String(value || "").split("-").map(Number);
+  return y && m ? new Date(y, m - 1, 1).toLocaleDateString("de-DE", { month: "short", year: "numeric" }) : "";
+};
+
+/** Kopfzeile einer Karte mit „i“-Knopf; der Text klappt darunter auf. */
+function head(title, info, id) {
+  const row = tag("div", null, "card-head"),
+    button = tag("button", "i", "info-button"),
+    box = tag("div", null, "info-text");
+  button.type = "button";
+  button.setAttribute("aria-label", "Erklärung: " + title);
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-controls", id);
+  box.id = id;
+  box.hidden = true;
+  box.append(tag("p", info));
+  button.onclick = () => {
+    box.hidden = !box.hidden;
+    button.setAttribute("aria-expanded", String(!box.hidden));
+  };
+  row.append(tag("h2", title), button);
+  return [row, box];
+}
+
+/** Kleine Linie über den Wertverlauf, versteckt: die Veränderung steht daneben als Text. */
+function sparkline(points) {
+  const svg = document.createElementNS(SVG, "svg"),
+    width = 300,
+    height = 64,
+    values = points.map((p) => p.cents),
+    min = Math.min(...values),
+    max = Math.max(...values),
+    span = max - min || 1,
+    first = points[0].date,
+    days = Math.max(1, (Date.parse(points.at(-1).date) - Date.parse(first)) / 864e5);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("spark");
+  const xy = points.map((p) => {
+    const x = ((Date.parse(p.date) - Date.parse(first)) / 864e5 / days) * width,
+      y = height - 4 - ((p.cents - min) / span) * (height - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const area = document.createElementNS(SVG, "polygon"),
+    stroke = document.createElementNS(SVG, "polyline");
+  area.setAttribute("points", `0,${height} ${xy.join(" ")} ${width},${height}`);
+  area.classList.add("spark-area");
+  stroke.setAttribute("points", xy.join(" "));
+  stroke.classList.add("spark-line");
+  svg.append(area, stroke);
+  return svg;
+}
+
+/** Ein Balken mit Strich: Ist-Anteil gegen Ziel (beide als Anteil 0–1), gemeinsamer Maßstab scale. */
+function targetTrack(actual, target, scale) {
+  const track = tag("div", null, "track goal"),
+    fill = tag("i"),
+    mark = tag("span", null, "target-mark");
+  fill.style.width = Math.min(100, (100 * actual) / scale) + "%";
+  mark.style.left = Math.min(100, (100 * target) / scale) + "%";
+  track.setAttribute("aria-hidden", "true");
+  track.append(fill, mark);
+  return track;
+}
+
+/** Zeile Soll gegen Ist: Name, „Ist x % · Ziel y %“, Balken und was fehlt oder darüber ist. */
+function goalRow(name, actualShare, target, actual, soll, scale, note = "") {
+  const row = tag("li", null, "bar-row goal-row"),
+    top = tag("div");
+  top.append(
+    tag("span", name),
+    tag("b", (actualShare === null ? "Ist –" : "Ist " + percent(actualShare)) + " · Ziel " + percentText(target))
+  );
+  row.append(top, targetTrack(actualShare ?? 0, target / FULL, scale));
+  if (soll !== null) {
+    const gap = soll - actual;
+    row.append(
+      tag(
+        "small",
+        (Math.abs(gap) < 100 ? "im Ziel" : gap > 0 ? "fehlt " + euros(gap) : "über Ziel " + euros(-gap)) +
+          (note ? " · " + note : ""),
+        Math.abs(gap) < 100 ? "" : gap > 0 ? "warn" : ""
+      )
+    );
+  } else if (note) row.append(tag("small", note));
+  return row;
+}
+
+/**
+ * @brief Verdrahtet den Bereich Investment (tab-invest).
+ * @param engine Abgleich des Handys (changePlan)
+ * @param changed() nach einer Änderung: neu zeichnen und bald senden
+ * @return {draw(view), open(segment, depot), wipe()}
+ */
+export function mountInvest(el, { engine, changed }) {
+  let view = null,
+    segment = "depot",
+    depot = "",
+    filter = "Alle",
+    editing = null, // {inputs, reason, error} während „Ziele ändern“
+    shown = {}; // je Reiter der zuletzt gezeichnete Stand: nur bei Änderung neu zeichnen (Aufgeklapptes bleibt offen)
+
+  for (const code of Object.keys(SEGMENTS))
+    el("seg-" + code).onclick = () => {
+      segment = code;
+      drawSegments();
+      globalThis.scrollTo?.(0, 0);
+    };
+
+  function drawSegments() {
+    for (const code of Object.keys(SEGMENTS)) {
+      el("seg-" + code).setAttribute("aria-pressed", String(code === segment));
+      el("invest-" + code).hidden = code !== segment;
+    }
+  }
+
+  /** Zeichnet einen Reiter nur neu, wenn sich seine Daten geändert haben. */
+  function paint(code, data, build) {
+    const key = JSON.stringify(data);
+    if (shown[code] === key) return;
+    shown[code] = key;
+    el("invest-" + code).replaceChildren(...build());
+  }
+
+  // --- Depot: Wahl je Depot, Wert, Verlauf, größte Positionen
+  function depotsOf(invest) {
+    if (!invest) return [];
+    return [
+      ...invest.depots.map((d) => ({ d, title: d.name, key: d.name, kind: d.name.toLowerCase(), note: "" })),
+      ...(invest.crypto ? [{ d: invest.crypto, title: "Krypto", key: "Krypto", kind: "krypto", note: "" }] : []),
+      ...invest.children.map((c) => ({
+        d: c,
+        title: "Depot " + c.name,
+        key: c.name,
+        kind: "child",
+        note: c.counted ? "zählt mit" : "zählt nicht mit"
+      }))
+    ];
+  }
+  function drawDepot(invest, views) {
+    const all = depotsOf(invest);
+    if (!all.some((x) => x.title === depot)) depot = all[0]?.title || "";
+    paint("depot", [invest, views?.series, depot], () => {
+      if (!invest) return [tag("p", "Investment kommt mit der nächsten Übersicht vom PC.", "muted")];
+      if (!all.length) return [tag("p", "Am PC ist noch kein Depotstand und kein Krypto-Stand eingelesen.", "muted")];
+      const out = [],
+        summary = tag("article", null, "card invest-sum");
+      summary.append(...head("Alle Depots", INFO.depot, "info-depot"));
+      if (invest.total !== null) summary.append(tag("p", euros(invest.total), "big"));
+      // Aufteilung als ein Balken, darunter dieselben Anteile als Text.
+      const counted = all.filter((x) => x.kind !== "child" || x.d.counted),
+        sum = counted.reduce((s, x) => s + Math.max(0, x.d.value), 0);
+      if (sum > 0 && counted.length > 1) {
+        const bar = tag("div", null, "stack");
+        bar.setAttribute("aria-hidden", "true");
+        for (const x of counted) {
+          const part = tag("i", null, "stack-" + x.kind);
+          part.style.width = (100 * Math.max(0, x.d.value)) / sum + "%";
+          bar.append(part);
+        }
+        summary.append(
+          bar,
+          tag("p", counted.map((x) => x.title + " " + percent(Math.max(0, x.d.value) / sum, 0)).join(" · "), "muted")
+        );
+      }
+      // Depot wählen: Schalter statt langer Liste.
+      if (all.length > 1) {
+        const chips = tag("div", null, "chips depot-chips");
+        chips.setAttribute("role", "group");
+        chips.setAttribute("aria-label", "Depot wählen");
+        for (const x of all) {
+          const chip = action(x.title, () => {
+            depot = x.title;
+            drawDepot(invest, views);
+          });
+          chip.className = "chip";
+          chip.setAttribute("aria-pressed", String(x.title === depot));
+          chips.append(chip);
+        }
+        summary.append(chips);
+      }
+      out.push(summary);
+      const found = all.find((x) => x.title === depot),
+        { d, note } = found,
+        card = tag("article", null, "card depot-card invest-" + found.kind);
+      card.append(tag("h2", found.title));
+      card.append(
+        tag(
+          "p",
+          [
+            d.asOf ? "Stand " + dayText(d.asOf) : "ohne Stichtag",
+            d.positions.length === 1 ? "1 Position" : d.positions.length + " Positionen",
+            note
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "muted"
+        ),
+        tag("p", euros(d.value), "big")
+      );
+      const points = views?.series?.[found.key];
+      if (points) {
+        const change = seriesChange(points);
+        card.append(sparkline(points));
+        const line = tag("p", null, "spark-text");
+        line.append(
+          "Seit " + dayText(change.from) + ": ",
+          tag(
+            "b",
+            (change.share === null ? "" : signedPercent(change.share) + " · ") + signed(change.cents),
+            tone(change.cents)
+          ),
+          ` (${points.length} Stände)`
+        );
+        card.append(line);
+      } else card.append(tag("p", "Für einen Verlauf braucht es mindestens zwei Depotstände.", "muted"));
+      const row = (p) => {
+        const li = tag("li"),
+          info = tag("small");
+        li.append(tag("span", p.name), tag("b", euros(p.value)));
+        if (p.share !== null) info.append(percent(p.share) + " von " + found.title);
+        if (p.gain !== null) {
+          if (p.share !== null) info.append(" · ");
+          info.append(tag("span", "G/V " + signed(p.gain), tone(p.gain)));
+        }
+        if (info.childNodes.length) li.append(info);
+        return li;
+      };
+      const top = tag("ul", null, "rows");
+      top.append(...d.positions.slice(0, TOP).map(row));
+      card.append(top);
+      if (d.positions.length > TOP) {
+        const more = tag("details", null, "positions"),
+          rest = tag("ul", null, "rows");
+        more.append(tag("summary", `Alle ${d.positions.length} Positionen`));
+        rest.append(...d.positions.slice(TOP).map(row));
+        more.append(rest);
+        card.append(more);
+      }
+      out.push(card);
+      return out;
+    });
+  }
+
+  // --- Markt: Marktlage und Markt-Agent
+  function trendTile(name, l) {
+    const tile = tag("div", null, "trend-tile" + (l?.trend ? " trend-" + l.trend.toLowerCase() : ""));
+    tile.append(tag("small", name));
+    if (!l) tile.append(tag("b", "noch keine Daten"));
+    else {
+      tile.append(tag("b", l.trend ? l.trend + (l.trend === "Bullish" ? " ▲" : " ▼") : "Trend offen"));
+      if (l.change !== null)
+        tile.append(
+          tag("span", signedPercent(l.change) + " zum Vormonat" + (l.month ? " (" + monthText(l.month) + ")" : ""))
+        );
+    }
+    return tile;
+  }
+  function drawMarket(views) {
+    paint("market", views?.market ?? null, () => {
+      const market = views?.market;
+      if (!market) return [tag("p", "Die Marktlage kommt mit der nächsten Übersicht vom PC.", "muted")];
+      const lage = tag("article", null, "card market-card");
+      lage.append(...head("Marktlage", INFO.market, "info-market"));
+      const words = { steigt: "Liquidität steigt", sinkt: "Liquidität sinkt", uneinheitlich: "Liquidität uneinheitlich" };
+      const mood = market.ampel
+        ? `${market.ampel.label}: ${market.ampel.mood}` + (market.ampel.counts ? ` (${market.ampel.counts})` : "")
+        : "";
+      lage.append(
+        tag(
+          "p",
+          [mood, words[market.liquidity.word] || ""].filter(Boolean).join(" · ") ||
+            "Noch keine Lage: Markt-Ampel und Marktdaten fehlen am PC.",
+          "lead"
+        )
+      );
+      const tiles = tag("div", null, "trend-tiles");
+      tiles.append(trendTile("Globale Liquidität", market.liquidity.global), trendTile("M2-Index", market.liquidity.m2));
+      lage.append(tiles);
+      const out = [lage],
+        agent = market.agent,
+        box = tag("article", null, "card agent-card");
+      box.append(tag("h2", "Markt-Agent"));
+      if (!agent) {
+        box.append(tag("p", "Noch kein Bericht. Den Markt-Agenten startest du am PC unter Investment › Watchlist.", "muted"));
+        out.push(box);
+        return out;
+      }
+      box.append(tag("p", "Stand " + (stampText(agent.stand) || "unbekannt"), "muted"));
+      // Stufen auf einen Blick: Anzahl je Stufe, die Farbe steht nie allein.
+      const counts = tag("ul", null, "level-counts");
+      counts.setAttribute("aria-label", "Stufen");
+      for (const key of Object.keys(LEVELS)) {
+        const n = agent.positions.filter((p) => p.level === key).length;
+        if (!n) continue;
+        const item = tag("li");
+        item.append(tag("span", n + " " + LEVELS[key], "market-level level-" + key));
+        counts.append(item);
+      }
+      if (counts.children.length) box.append(counts);
+      if (agent.overview) {
+        const more = tag("details", null, "positions");
+        more.append(tag("summary", "Überblick lesen"), tag("p", agent.overview));
+        box.append(more);
+      }
+      const rows = tag("ul", null, "rows agent-rows");
+      for (const p of agent.positions) {
+        const li = tag("li", null, "agent-row"),
+          details = tag("details"),
+          summary = tag("summary");
+        summary.append(
+          tag("span", p.name, "agent-name"),
+          tag("span", LEVELS[p.level], "market-level level-" + p.level)
+        );
+        details.append(summary);
+        details.append(tag("p", p.important || "Nichts Belastbares gefunden."));
+        for (const [field, title] of [
+          ["pro", "Dafür spricht"],
+          ["risk", "Risiko"],
+          ["watch", "Als Nächstes achten auf"]
+        ])
+          if (p[field]) {
+            const line = tag("p");
+            line.append(tag("b", title + ": "), p[field]);
+            details.append(line);
+          }
+        if (p.share !== null) details.append(tag("p", percent(p.share) + " deiner Positionen", "muted"));
+        else details.append(tag("p", "nicht mehr im Bestand", "muted"));
+        if (p.sources.length) {
+          const sources = tag("ul", null, "sources");
+          sources.append(...p.sources.map((s) => tag("li", s)));
+          details.append(tag("p", p.sources.length === 1 ? "Quelle:" : "Quellen:", "muted"), sources);
+        }
+        li.append(details);
+        rows.append(li);
+      }
+      box.append(rows);
+      out.push(box);
+      return out;
+    });
+  }
+
+  // --- Watchlist: Filter nach Status, je Kandidat eine Zeile, Details aufklappbar
+  function scoreBar(score) {
+    const bar = tag("span", null, "score-bar");
+    bar.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 10; i++) bar.append(tag("i", null, score !== null && i < score ? "on" : ""));
+    return bar;
+  }
+  function drawWatch(views) {
+    const items = views?.watchlist || [];
+    const statuses = Object.keys(STATUS).filter((s) => items.some((w) => w.status === s));
+    if (filter !== "Alle" && !statuses.includes(filter)) filter = "Alle";
+    paint("watch", [items, filter], () => {
+      const box = tag("article", null, "card watch-card");
+      box.append(...head("Watchlist", INFO.watch, "info-watch"));
+      if (!views) return [tag("p", "Die Watchlist kommt mit der nächsten Übersicht vom PC.", "muted")];
+      if (!items.length) {
+        box.append(tag("p", "Noch keine Kandidaten. Die Watchlist pflegst du am PC unter Investment › Watchlist.", "muted"));
+        return [box];
+      }
+      if (statuses.length > 1) {
+        const chips = tag("div", null, "chips");
+        chips.setAttribute("role", "group");
+        chips.setAttribute("aria-label", "Nach Status filtern");
+        for (const code of ["Alle", ...statuses]) {
+          const n = code === "Alle" ? items.length : items.filter((w) => w.status === code).length,
+            chip = action(`${code === "Alle" ? "Alle" : STATUS[code]} (${n})`, () => {
+              filter = code;
+              drawWatch(views);
+            });
+          chip.className = "chip";
+          chip.setAttribute("aria-pressed", String(code === filter));
+          chips.append(chip);
+        }
+        box.append(chips);
+      }
+      const rows = tag("ul", null, "rows watch-rows");
+      for (const w of items.filter((x) => filter === "Alle" || x.status === filter)) {
+        const li = tag("li", null, "watch-row"),
+          details = tag("details"),
+          summary = tag("summary"),
+          title = tag("span", null, "watch-title");
+        title.append(
+          tag("b", w.name),
+          tag(
+            "small",
+            [STATUS[w.status], w.held ? "im Depot " + w.held : w.depot && "für Depot " + w.depot, w.area]
+              .filter(Boolean)
+              .join(" · ")
+          )
+        );
+        const score = tag("span", null, "watch-score");
+        score.append(tag("b", w.score === null ? "–/10" : w.score + "/10"), scoreBar(w.score));
+        score.setAttribute("aria-label", w.score === null ? "Score offen" : `Score ${w.score} von 10`);
+        summary.append(title, score);
+        details.append(summary);
+        const parts = tag("ul", null, "score-parts");
+        for (const [part, { label, max }] of Object.entries(PARTS))
+          parts.append(tag("li", `${label} ${w.parts[part] === null ? "offen" : w.parts[part]}/${max}`));
+        details.append(parts);
+        const figures = [
+          w.pe !== null && "KGV " + w.pe.toLocaleString("de-DE", { maximumFractionDigits: 1 }),
+          w.distance !== null && "52-Wochen-Hoch " + signedPercent(w.distance),
+          w.quoteDate && "Stand " + dayText(w.quoteDate)
+        ].filter(Boolean);
+        if (figures.length) details.append(tag("p", figures.join(" · "), "muted"));
+        if (w.agent) {
+          const line = tag("p");
+          line.append(
+            tag("span", LEVELS[w.agent.level], "market-level level-" + w.agent.level),
+            " " + (w.agent.text || "Markt-Agent ohne Meldung.")
+          );
+          details.append(line);
+        }
+        if (w.note) details.append(tag("p", w.note));
+        li.append(details);
+        rows.append(li);
+      }
+      box.append(rows);
+      return [box];
+    });
+  }
+
+  // --- Zielplan: Soll gegen Ist, „Ziele ändern“ mit Prüfung wie am PC
+  function drawPlan(views) {
+    const plan = views?.plan,
+      pending = view?.plans || [];
+    // Während der Eingabe nicht neu zeichnen: sonst verlöre ein Feld beim Abgleich jede Minute den Fokus.
+    if (editing && plan) return;
+    if (editing && !plan) editing = null;
+    paint("plan", [plan, pending], () => {
+      if (!views) return [tag("p", "Der Zielplan kommt mit der nächsten Übersicht vom PC.", "muted")];
+      const box = tag("article", null, "card plan-card");
+      box.append(...head("Zielplan gegen Ist", INFO.plan, "info-plan"));
+      if (!plan) {
+        box.append(tag("p", "Noch kein Zielplan. Am PC unter Investment › Zielplan anlegen.", "muted"));
+        return [box];
+      }
+      box.append(
+        tag(
+          "p",
+          [
+            plan.base !== null && "Basis " + euros(plan.base),
+            plan.source === "mappe"
+              ? "aus der Arbeitsmappe"
+              : "eigener Plan" + (plan.changedAt ? ", geändert " + dayText(plan.changedAt.slice(0, 10)) : "")
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "muted"
+        )
+      );
+      for (const p of pending) {
+        const note = tag("div", null, "hint");
+        note.setAttribute("role", "status");
+        note.append(
+          tag(
+            "b",
+            p.state === "wartet"
+              ? "Deine Änderung wartet aufs Senden."
+              : "Deine Änderung ist gesendet. Der PC übernimmt sie beim nächsten Abgleich."
+          )
+        );
+        if (p.changes.length) {
+          const changes = tag("ul");
+          changes.append(...p.changes.map((c) => tag("li", c)));
+          note.append(changes);
+        }
+        box.append(note);
+      }
+      for (const r of plan.rejected) {
+        const note = tag("p", r.error + (r.at ? " (" + dayText(r.at.slice(0, 10)) + ")" : ""), "error");
+        box.append(note);
+      }
+      if (plan.sheetDiffers)
+        box.append(tag("p", "Die Arbeitsmappe nennt inzwischen andere Ziele. Abgleichen kannst du das am PC.", "muted"));
+      const scale = Math.max(
+        0.05,
+        ...plan.blocks.map((b) => Math.max(b.share ?? 0, b.target / FULL))
+      ) * 1.08;
+      const rows = tag("ul", null, "rows goal-rows");
+      rows.append(...plan.blocks.map((b) => goalRow(b.name, b.share, b.target, b.actual, b.soll, scale, b.klass)));
+      box.append(rows);
+      if (plan.classes.length > 1 && plan.base) {
+        const more = tag("details", null, "positions"),
+          classRows = tag("ul", null, "rows goal-rows"),
+          classScale = Math.max(0.05, ...plan.classes.map((c) => Math.max(c.actual / plan.base, c.target / FULL))) * 1.08;
+        more.append(tag("summary", "Nach Klasse"));
+        classRows.append(
+          ...plan.classes.map((c) => goalRow(c.name, c.actual / plan.base, c.target, c.actual, c.soll, classScale))
+        );
+        more.append(classRows);
+        box.append(more);
+      }
+      if (plan.unmapped) box.append(tag("p", "Ohne Baustein im Plan: " + euros(plan.unmapped), "muted"));
+      const edit = action("Ziele ändern", () => {
+        editing = { inputs: plan.blocks.map((b) => percentInput(b.target)), reason: "", error: "" };
+        drawEdit(plan);
+      });
+      edit.className = "wide";
+      if (pending.length) {
+        edit.disabled = true;
+        box.append(edit, tag("p", "Ändern geht wieder, sobald der PC deine letzte Änderung übernommen hat.", "muted"));
+      } else box.append(edit);
+      return [box];
+    });
+  }
+
+  /** Formular „Ziele ändern“: je Baustein ein Feld, Summe sofort geprüft, Senden erst, wenn alles stimmt. */
+  function drawEdit(plan) {
+    shown.plan = "";
+    const form = tag("form", null, "card plan-card plan-edit"),
+      sum = tag("p", null, "plan-sum"),
+      error = tag("p", editing.error, "error");
+    sum.setAttribute("role", "status");
+    error.setAttribute("role", "alert");
+    form.append(tag("h2", "Ziele ändern"));
+    form.append(
+      tag("p", "Ziele in Prozent, zusammen genau 100 %. Der PC prüft beim Übernehmen noch einmal.", "muted")
+    );
+    const update = () => {
+      const check = planChange(plan, editing.inputs);
+      sum.textContent = check.sumProblem || "Summe " + percentText(check.sum) + " ✓";
+      sum.className = "plan-sum " + (check.sumProblem ? "minus" : "plus");
+      send.disabled = !check.ok;
+    };
+    plan.blocks.forEach((b, i) => {
+      const label = tag("label", null, "plan-field"),
+        input = tag("input");
+      input.inputMode = "decimal";
+      input.autocomplete = "off";
+      input.value = editing.inputs[i];
+      input.oninput = () => {
+        editing.inputs[i] = input.value;
+        update();
+      };
+      const name = tag("span", b.name);
+      label.append(name);
+      label.append(tag("small", "jetzt " + percentText(b.target) + (b.share !== null ? " · Ist " + percent(b.share) : "")));
+      const unit = tag("span", null, "unit-field");
+      unit.append(input, tag("span", "%", "unit"));
+      label.append(unit);
+      form.append(label);
+    });
+    const reason = tag("label"),
+      reasonInput = tag("input");
+    reasonInput.maxLength = MAX_REASON;
+    reasonInput.autocomplete = "off";
+    reasonInput.placeholder = "z. B. mehr Anleihen";
+    reasonInput.value = editing.reason;
+    reasonInput.oninput = () => (editing.reason = reasonInput.value);
+    reason.append("Warum? (optional)", reasonInput);
+    const send = tag("button", "An den PC senden", "primary"),
+      cancel = action("Abbrechen", () => {
+        editing = null;
+        drawPlan(views());
+      });
+    send.type = "submit";
+    cancel.className = "wide";
+    form.append(sum, reason, send, cancel, error);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        await engine.changePlan({ inputs: editing.inputs, reason: editing.reason });
+        editing = null;
+        await changed();
+      } catch (problem) {
+        editing.error = problem.message;
+        error.textContent = problem.message;
+      }
+    };
+    el("invest-plan").replaceChildren(form);
+    update();
+    form.querySelector("input")?.focus();
+  }
+
+  const views = () => investViewsOf(view?.overview);
+  function drawAll() {
+    const invest = investmentOf(view?.overview),
+      more = views();
+    drawSegments();
+    drawDepot(invest, more);
+    drawMarket(more);
+    drawWatch(more);
+    drawPlan(more);
+  }
+
+  return {
+    /** Zeichnet alle Reiter neu, aber nur, was sich geändert hat. view: engine.view() (Übersicht, wartende Änderungen). */
+    draw(next) {
+      view = next;
+      if (view?.overview) drawAll();
+    },
+    /** Öffnet einen Reiter, bei „depot“ wahlweise ein bestimmtes Depot (Anzeigename wie „Beta“ oder „Krypto“). */
+    open(code = "depot", depotTitle = "") {
+      segment = Object.hasOwn(SEGMENTS, code) ? code : "depot";
+      if (depotTitle) depot = depotTitle;
+      shown.depot = "";
+      drawAll();
+    },
+    /** Alles leeren, etwa beim Sperren: nichts bleibt im Dokument stehen. */
+    wipe() {
+      view = null;
+      editing = null;
+      depot = "";
+      filter = "Alle";
+      shown = {};
+      for (const code of Object.keys(SEGMENTS)) el("invest-" + code).replaceChildren();
+    }
+  };
+}

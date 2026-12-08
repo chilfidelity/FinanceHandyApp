@@ -27,6 +27,7 @@ import {
 import { addText, changeItem, checkItem, mergeItems, monotonicClock } from "./shopping.mjs";
 import { checkCash } from "./cash.mjs";
 import { checkTaskText } from "./assistant.mjs";
+import { checkReason, investViewsOf, planChange } from "./handy-invest-view.mjs";
 
 const QUEUE = "lokal:warteschlange",
   CACHE = "lokal:journale";
@@ -277,6 +278,32 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       await push({ type: "task", id: newId(device), year: task.year, who: scope, text: task.text });
       return task;
     },
+    /**
+     * Merkt eine Zielplan-Änderung vor: neue Ziele je Baustein (Eingaben wie „12,5“) und ein optionaler Grund.
+     * Geprüft wie am PC (handy-invest-view.mjs planChange); der PC prüft beim Übernehmen noch einmal und lehnt ab,
+     * wenn sich der Plan dort inzwischen geändert hat (Fingerabdruck sig). Solange eine Änderung unterwegs ist, geht
+     * keine zweite: sie würde auf einem Stand aufbauen, den der PC noch nicht kennt.
+     */
+    async changePlan({ inputs, reason }) {
+      const { device } = await secrets(),
+        view = await engine.view(),
+        plan = investViewsOf(view.overview)?.plan;
+      if (!plan) throw new Error("Vom PC ist noch kein Zielplan da.");
+      if (view.plans.length)
+        throw new Error("Deine letzte Änderung ist noch unterwegs zum PC. Danach kannst du wieder ändern.");
+      const why = checkReason(reason),
+        change = planChange(plan, inputs);
+      if (!change.ok) throw new Error(change.problems[0] || change.sumProblem || "Daran ändert sich nichts.");
+      await push({
+        type: "plan",
+        id: newId(device),
+        sig: plan.sig,
+        targets: change.targets,
+        reason: why,
+        changes: change.changes.slice(0, 30)
+      });
+      return change;
+    },
     /** Einkaufsliste ändern: add (text), check, uncheck, remove (id). Gibt eine Meldung zurück. */
     async shop(action, value) {
       const { device } = await secrets(),
@@ -421,8 +448,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     },
     /**
      * Was das Handy zeigt: Übersicht, zusammengeführte Einkaufsliste, Barzahlungen mit Zustand.
-     * @return {overview, notes: [{year, who, text, state}], items, cash: [{…, state: wartet|gesendet|übernommen}],
-     *   waiting, uploads}
+     * @return {overview, notes: [{year, who, text, state}], plans: [{changes, reason, by, state}], items,
+     *   cash: [{…, state: wartet|gesendet|übernommen}], waiting, uploads}
      */
     async view() {
       const overview = await engine.overview(),
@@ -479,9 +506,21 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
             by: e.by,
             state
           }));
+      // Zielplan-Änderungen, die der PC noch nicht übernommen (oder abgelehnt) hat.
+      const plansOf = (entries, state) =>
+        entries
+          .filter((e) => e?.type === "plan" && Array.isArray(e.targets))
+          .map((e) => ({
+            id: e.id,
+            changes: (Array.isArray(e.changes) ? e.changes : []).filter((c) => typeof c === "string").slice(0, 30),
+            reason: typeof e.reason === "string" ? e.reason : "",
+            by: e.by,
+            state
+          }));
       return {
         overview,
         notes: [...notesOf(list, "wartet"), ...notesOf(sentEntries, "gesendet")],
+        plans: [...plansOf(list, "wartet"), ...plansOf(sentEntries, "gesendet")],
         items: mergeItems(overview?.shopping || [], itemsOf(sentEntries), itemsOf(list)),
         cash: [
           ...cashOf(list, "wartet"),

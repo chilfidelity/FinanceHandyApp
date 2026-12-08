@@ -1,0 +1,389 @@
+/** @file target-plan.mjs
+ * @brief Zielplan für Beta: Soll gegen Ist je Baustein, eigene Änderungen mit Verlauf. Ohne DOM.
+ *
+ * Die Arbeitsmappe (work.sheets.Zielplan) bleibt unverändert, wie sie importiert wurde. Eigene Ziele stehen in
+ * work.targetPlan und gehen vor. Ein späterer Import aktualisiert den Ist-Stand, nicht die eigenen Ziele.
+ * Ziele sind ganze Hundertstel-Prozent (10000 = 100 %), Beträge in Cent. Die Lücken sind reine Rechnung mit dem
+ * eigenen Plan, keine Empfehlung.
+ */
+
+/** 100 % in Hundertstel-Prozent. */
+export const FULL = 10000;
+export const MAX_BLOCKS = 30;
+const HISTORY = 20,
+  MAX_TEXT = 80,
+  MAX_REASON = 200;
+
+const text = (value) => (typeof value === "string" ? value.trim() : "");
+const fraction = (value) => (Number.isFinite(value) ? value : null);
+const cents = (euro) => (Number.isFinite(euro) ? Math.round(euro * 100) : null);
+
+/** @brief Prozentangabe wie „12,5 %“ aus Hundertstel-Prozent. */
+export function percentText(bp) {
+  return (bp / 100).toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " %";
+}
+
+/** @brief Liest „12,5“, „12.5 %“ oder „20“ als Hundertstel-Prozent, höchstens zwei Nachkommastellen. */
+export function parsePercent(input) {
+  const match = /^\s*(\d{1,3})(?:[.,](\d{1,2}))?\s*%?\s*$/.exec(String(input ?? ""));
+  return match ? Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0") || 0) : null;
+}
+
+/** Die Zielplan-Zeilen der Arbeitsmappe, Spalten nach Kopfzeile statt nach fester Stelle. */
+function sheetPlan(work) {
+  const rows = work.sheets?.Zielplan;
+  if (!Array.isArray(rows)) return null;
+  const head = rows.find((r) => Array.isArray(r?.cells) && r.cells.includes("Baustein") && r.cells.includes("Soll %"));
+  if (!head) return null;
+  const col = (name) => head.cells.indexOf(name),
+    at = (cells, name) => (col(name) >= 0 ? cells[col(name)] : undefined);
+  if (col("Ist €") < 0) return null;
+  const lines = [],
+    seen = new Set();
+  for (const { row, cells } of rows.filter((r) => r.row > head.row).sort((a, b) => a.row - b.row)) {
+    const name = text(at(cells, "Baustein"));
+    if (!name || /^(summe|gesamt)/i.test(name) || lines.length >= MAX_BLOCKS) break;
+    let ref = text(at(cells, "ISIN")) || text(at(cells, "WKN")) || name;
+    if (seen.has(ref)) ref += "#" + row;
+    seen.add(ref);
+    lines.push({
+      id: "s:" + ref,
+      ref,
+      name,
+      product: text(at(cells, "Produkt")),
+      wkn: text(at(cells, "WKN")),
+      isin: text(at(cells, "ISIN")),
+      klass: text(at(cells, "Klasse")),
+      target: Math.round((fraction(at(cells, "Soll %")) ?? 0) * FULL),
+      actual: cents(at(cells, "Ist €")) ?? 0,
+      ret: fraction(at(cells, "Ø Rendite p.a."))
+    });
+  }
+  const find = (label) => rows.find((r) => typeof r.cells?.[0] === "string" && r.cells[0].startsWith(label));
+  return {
+    base: cents(find("Beta-Basis")?.cells[1]),
+    unmapped: cents(find("Beta-Wertpapiere ohne Zielplan")?.cells[col("Ist €")]) ?? 0,
+    lines
+  };
+}
+
+/** Kurzform der Mappen-Ziele, um später zu merken, dass die Mappe etwas anderes sagt. */
+const signature = (lines) => JSON.stringify(lines.map((l) => [l.ref, l.target]));
+
+const keep = (block) => ({
+  id: block.id,
+  name: text(block.name),
+  product: text(block.product),
+  wkn: text(block.wkn),
+  isin: text(block.isin),
+  klass: text(block.klass),
+  target: block.target
+});
+
+/** @brief Bereinigte Kopien, doppelte oder fehlende Kennungen werden neu vergeben. */
+export function normalizeBlocks(list) {
+  const ids = new Set();
+  let next = 1;
+  return (Array.isArray(list) ? list : []).map((block) => {
+    const copy = keep(block ?? {});
+    if (!copy.id || ids.has(copy.id)) {
+      while (ids.has("n" + next)) next++;
+      copy.id = "n" + next;
+    }
+    ids.add(copy.id);
+    return copy;
+  });
+}
+
+/**
+ * @brief Prüft einen Plan. Die Summe ist getrennt, damit die Oberfläche beim Tippen nur diese meldet.
+ * @return {sum, problems: [Text], sumProblem: Text, ok}
+ */
+export function checkPlan(blocks) {
+  const problems = [],
+    names = new Set();
+  if (!blocks.length) problems.push("Der Plan braucht mindestens einen Baustein.");
+  if (blocks.length > MAX_BLOCKS) problems.push("Höchstens " + MAX_BLOCKS + " Bausteine.");
+  for (const block of blocks) {
+    const name = text(block.name);
+    if (!name || name.length > MAX_TEXT)
+      problems.push("Jeder Baustein braucht einen Namen (1 bis " + MAX_TEXT + " Zeichen).");
+    else if (names.has(name.toLowerCase())) problems.push("Der Baustein „" + name + "“ steht doppelt im Plan.");
+    names.add(name.toLowerCase());
+    if (!Number.isInteger(block.target) || block.target < 0 || block.target > FULL)
+      problems.push("Das Ziel von „" + (name || "ohne Namen") + "“ muss zwischen 0 und 100 % liegen.");
+    for (const field of ["klass", "product", "wkn", "isin"])
+      if (text(block[field]).length > MAX_TEXT) problems.push("Ein Textfeld bei „" + name + "“ ist zu lang.");
+  }
+  const sum = blocks.reduce((total, b) => total + (Number.isInteger(b.target) ? b.target : 0), 0),
+    gap = sum - FULL;
+  const sumProblem =
+    gap === 0
+      ? ""
+      : "Die Ziele ergeben " +
+        percentText(sum) +
+        ". Genau 100 % sind nötig, " +
+        (gap < 0 ? "es fehlen " : "es sind ") +
+        percentText(Math.abs(gap)) +
+        (gap < 0 ? "." : " zu viel.");
+  return { sum, problems, sumProblem, ok: !problems.length && !sumProblem };
+}
+
+/**
+ * @brief Der geltende Plan mit allen Rechenwerten: eigener Plan, sonst der aus der Mappe.
+ * @param draft ungespeicherte Bausteine, für die Vorschau beim Bearbeiten
+ * @return {source: "eigen"|"mappe"|"leer", base, blocks, total, classes, unmapped, expected, sheetDiffers, differences, history}
+ */
+export function effectivePlan(work, draft = null) {
+  const sheet = sheetPlan(work),
+    own = work.targetPlan,
+    stored = draft ?? (Array.isArray(own?.blocks) ? own.blocks : null),
+    source = stored ? "eigen" : sheet ? "mappe" : "leer",
+    byRef = new Map((sheet?.lines || []).map((l) => [l.ref, l])),
+    base = sheet?.base ?? null;
+  const betaValue = (wkn) =>
+    wkn
+      ? (work.positions || []).filter((p) => p.portfolio === "Beta" && p.wkn === wkn).reduce((s, p) => s + p.value, 0)
+      : 0;
+  const used = new Set();
+  const blocks = (stored ?? sheet?.lines ?? []).map((raw) => {
+    const block = keep(raw),
+      line = raw.id?.startsWith("s:") ? byRef.get(raw.id.slice(2)) : null;
+    if (line) used.add(line.ref);
+    const actual = line ? line.actual : betaValue(block.wkn),
+      soll = base === null ? null : Math.round((block.target * base) / FULL);
+    return {
+      ...block,
+      linked: Boolean(line),
+      actual,
+      ret: line?.ret ?? null,
+      soll,
+      share: base > 0 ? actual / base : null,
+      gap: soll === null ? null : Math.max(0, soll - actual),
+      over: soll === null ? null : Math.max(0, actual - soll)
+    };
+  });
+  const total = blocks.reduce((s, b) => s + b.target, 0),
+    classes = [];
+  for (const b of blocks) {
+    const name = b.klass || "Ohne Klasse";
+    let entry = classes.find((c) => c.name === name);
+    if (!entry) classes.push((entry = { name, target: 0, actual: 0, soll: 0, targetReturn: 0, actualReturn: 0 }));
+    entry.target += b.target;
+    entry.actual += b.actual;
+    entry.soll += b.soll ?? 0;
+    entry.targetReturn += (b.target / FULL) * (b.ret ?? 0);
+    entry.actualReturn += (b.share ?? 0) * (b.ret ?? 0);
+  }
+  let unmapped = null;
+  if (sheet) {
+    const orphaned = sheet.lines.filter((l) => !used.has(l.ref)).reduce((s, l) => s + l.actual, 0),
+      claimed = blocks.filter((b) => !b.linked).reduce((s, b) => s + b.actual, 0);
+    unmapped = Math.max(0, sheet.unmapped + orphaned - claimed);
+  }
+  const differences = [];
+  if (!draft && stored && own.sheetSig && sheet && signature(sheet.lines) !== own.sheetSig) {
+    const mine = new Map(stored.filter((b) => b.id?.startsWith("s:")).map((b) => [b.id.slice(2), b]));
+    for (const line of sheet.lines) {
+      const block = mine.get(line.ref);
+      if (!block)
+        differences.push(
+          line.name + ": Die Mappe nennt " + percentText(line.target) + ", dein Plan hat den Baustein nicht."
+        );
+      else if (block.target !== line.target)
+        differences.push(
+          line.name + ": Die Mappe nennt " + percentText(line.target) + ", dein Plan " + percentText(block.target) + "."
+        );
+    }
+  }
+  return {
+    source,
+    base,
+    blocks,
+    total,
+    classes,
+    unmapped,
+    expected: {
+      target: classes.reduce((s, c) => s + c.targetReturn, 0),
+      actual: classes.reduce((s, c) => s + c.actualReturn, 0),
+      complete: blocks.length > 0 && blocks.every((b) => b.ret !== null)
+    },
+    sheetDiffers: differences.length > 0,
+    differences,
+    hasSheet: Boolean(sheet),
+    changedAt: !draft && stored ? own.changedAt || "" : "",
+    history: (own?.history || []).map((h) => ({ at: h.at, reason: h.reason || "", blocks: h.blocks }))
+  };
+}
+
+/** Bausteine aus Mappe und eigenem Plan, Quelle für Auswahllisten beim Bearbeiten. */
+const knownBlocks = (work) => [
+  ...(sheetPlan(work)?.lines || []),
+  ...(Array.isArray(work.targetPlan?.blocks) ? work.targetPlan.blocks : [])
+];
+
+/**
+ * @brief Klassen zur Auswahl beim Bearbeiten: aus der Mappe, dem eigenen Plan und dem Entwurf.
+ * Ohne Doppel (Groß-/Kleinschreibung egal, die erste Schreibweise bleibt) und alphabetisch.
+ * @param draft ungespeicherte Bausteine, damit eine eben getippte Klasse auch in den anderen Zeilen steht
+ */
+export function classChoices(work, draft = []) {
+  const names = new Map();
+  for (const block of [...knownBlocks(work), ...draft]) {
+    const name = text(block?.klass).slice(0, MAX_TEXT);
+    if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, "de"));
+}
+
+/**
+ * @brief Produkte zur Auswahl beim Bearbeiten: die Beta-Positionen der Akte, je WKN einmal.
+ * Die ISIN kommt von der Position oder, falls sie keine hat, aus einem Baustein mit derselben WKN.
+ * @param positions Positionen wie aus investmentPositions(work, "Beta"): {name, code, isin?}
+ * @return [{key, label, product, wkn, isin}]
+ */
+export function productChoices(work, positions) {
+  const isinOf = new Map();
+  for (const block of knownBlocks(work))
+    if (text(block.wkn) && text(block.isin) && !isinOf.has(text(block.wkn)))
+      isinOf.set(text(block.wkn), text(block.isin));
+  const seen = new Set(),
+    out = [];
+  for (const position of Array.isArray(positions) ? positions : []) {
+    const product = text(position?.name).slice(0, MAX_TEXT),
+      wkn = text(position?.code ?? position?.wkn).slice(0, MAX_TEXT),
+      key = wkn || product.toLowerCase();
+    if (!product || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      key: "p:" + key,
+      label: wkn ? product + " · " + wkn : product,
+      product,
+      wkn,
+      isin: (text(position.isin) || isinOf.get(wkn) || "").slice(0, MAX_TEXT)
+    });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, "de"));
+}
+
+const same = (a, b) => JSON.stringify(a.map(keep)) === JSON.stringify(b.map(keep));
+
+/**
+ * @brief Kurzer Fingerabdruck eines Plans (Bausteine, Reihenfolge und Ziele), etwa „p3f2a91c0“. Das Handy schickt ihn
+ * mit seiner Änderung zurück; passt er nicht mehr, hat sich der Plan am PC inzwischen geändert. Verrät keine Kennungen.
+ */
+export function planSignature(blocks) {
+  const source = JSON.stringify((Array.isArray(blocks) ? blocks : []).map((b) => [b?.id, b?.name, b?.target]));
+  let hash = 0x811c9dc5; // FNV-1a, 32 Bit
+  for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 0x01000193) >>> 0;
+  return "p" + hash.toString(16).padStart(8, "0");
+}
+
+/** Der eigene Plan der Akte, bei Bedarf angelegt (work.targetPlan ist leer, solange nichts geändert wurde). */
+function ownPlan(work) {
+  const own = (work.targetPlan ??= {});
+  own.version ??= 1;
+  own.blocks ??= null;
+  own.history ??= [];
+  return own;
+}
+
+/** Legt den bisherigen Stand in den Verlauf, die jüngste Änderung zuerst. */
+function remember(own, before, reason, now) {
+  own.history = [{ at: now, reason, blocks: before.map(keep) }, ...(own.history || [])].slice(0, HISTORY);
+}
+const cleanReason = (reason) => text(reason).slice(0, MAX_REASON);
+
+/**
+ * @brief Übernimmt einen Plan nach derselben Prüfung wie bei der Eingabe von Hand. Wirft bei Fehlern.
+ * @param blocks vollständige Bausteinliste
+ */
+export function savePlan(work, blocks, reason = "", now = new Date().toISOString()) {
+  const clean = normalizeBlocks(blocks),
+    check = checkPlan(clean);
+  if (!check.ok) throw new Error(check.problems[0] || check.sumProblem);
+  const before = effectivePlan(work);
+  if (same(before.blocks, clean)) throw new Error("Daran ändert sich nichts.");
+  const sheet = sheetPlan(work),
+    own = ownPlan(work);
+  remember(own, before.blocks, cleanReason(reason), now);
+  own.blocks = clean;
+  own.sheetSig = sheet ? signature(sheet.lines) : "";
+  own.changedAt = now;
+}
+
+/** @brief Holt einen früheren Stand aus dem Verlauf zurück. Der jetzige geht dabei selbst in den Verlauf. */
+export function restoreHistory(work, index, now = new Date().toISOString()) {
+  const entry = work.targetPlan?.history?.[index];
+  if (!entry) throw new Error("Diesen Stand gibt es nicht mehr.");
+  savePlan(
+    work,
+    entry.blocks,
+    "Früheren Stand vom " + new Date(entry.at).toLocaleDateString("de-DE") + " wiederhergestellt",
+    now
+  );
+}
+
+/** @brief Wirft die eigenen Änderungen ab: es gilt wieder der Plan der Mappe. Der eigene Stand bleibt im Verlauf. */
+export function resetToSheet(work, now = new Date().toISOString()) {
+  const before = effectivePlan(work);
+  if (!before.hasSheet) throw new Error("In dieser Akte gibt es keinen Plan aus der Mappe.");
+  if (before.source !== "eigen") throw new Error("Der Plan entspricht schon der Mappe.");
+  const own = ownPlan(work);
+  remember(own, before.blocks, "Werte aus der Mappe wiederhergestellt", now);
+  own.blocks = null;
+  own.sheetSig = "";
+}
+
+/**
+ * @brief Baut aus einem Chat-Vorschlag den neuen Plan, ohne etwas zu speichern.
+ * @param spec {rows: [{id?, name?, target?, klass?, product?, wkn?, isin?}], complete, remove: [Kennung]}
+ *  Mit complete ist die Liste der ganze Plan, sonst ändern die Zeilen nur die genannten Bausteine.
+ */
+export function proposePlan(current, spec) {
+  const known = new Map(current.map((b) => [b.id, b]));
+  const pick = (row) => {
+    const base = row.id ? known.get(row.id) : null;
+    if (row.id && !base) throw new Error("Baustein nicht gefunden.");
+    return { ...(base ?? { id: "", name: "", product: "", wkn: "", isin: "", klass: "", target: 0 }), ...row };
+  };
+  const touched = spec.rows.map((row) => {
+    const defined = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
+    return pick(defined);
+  });
+  if (spec.complete) {
+    const ids = new Set(touched.map((b) => b.id).filter(Boolean));
+    if (spec.remove.length) throw new Error("Bei der vollständigen Liste entfällt, was nicht genannt ist.");
+    return { blocks: touched, dropped: current.filter((b) => !ids.has(b.id)) };
+  }
+  const changed = new Map(touched.filter((b) => b.id).map((b) => [b.id, b])),
+    gone = new Set(spec.remove);
+  for (const id of gone) if (!known.has(id)) throw new Error("Baustein nicht gefunden.");
+  return {
+    blocks: [
+      ...current.filter((b) => !gone.has(b.id)).map((b) => changed.get(b.id) ?? b),
+      ...touched.filter((b) => !b.id)
+    ],
+    dropped: current.filter((b) => gone.has(b.id))
+  };
+}
+
+/** @brief Beschreibt die Änderung alt → neu in Worten, aus der Akte formuliert und nicht vom Modell. */
+export function describeChange(before, after) {
+  const old = new Map(before.map((b) => [b.id, b])),
+    now = new Set(after.map((b) => b.id));
+  const lines = [];
+  for (const b of after) {
+    const was = old.get(b.id);
+    if (!was) lines.push("neu „" + b.name + "“ " + percentText(b.target));
+    else {
+      const parts = [];
+      if (was.name !== b.name) parts.push("heißt künftig „" + b.name + "“");
+      if (was.target !== b.target) parts.push(percentText(was.target) + " → " + percentText(b.target));
+      if (was.klass !== b.klass) parts.push("Klasse „" + was.klass + "“ → „" + b.klass + "“");
+      if (parts.length) lines.push("„" + was.name + "“ " + parts.join(", "));
+    }
+  }
+  for (const b of before) if (!now.has(b.id)) lines.push("„" + b.name + "“ (" + percentText(b.target) + ") entfällt");
+  return lines;
+}
