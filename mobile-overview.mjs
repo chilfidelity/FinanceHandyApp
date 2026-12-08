@@ -184,23 +184,36 @@ export function mountOverview(el, { openInvest }) {
     const months = monthsOf(o);
     if (!months.includes(month)) month = o.month;
     const house = householdOf(o, month),
-      spend = house.rows.filter((r) => r.kind === "Ausgabe"),
+      // Sparen & Anlage ist kein Verbrauch: eigener Balken oben statt einer Zeile unter den Ausgaben.
+      spend = house.rows.filter((r) => r.kind === "Ausgabe" && r.group !== "sparen"),
       at = months.indexOf(house.month);
     el("house-title").textContent = monthText(house.month);
     el("house-prev").disabled = at <= 0;
     el("house-next").disabled = at < 0 || at >= months.length - 1;
-    // Anteil des Monats, der schon vorbei ist: nur im laufenden Monat.
+    // Anteil des Monats, der schon vorbei ist: nur im laufenden Monat (nach der Uhr des Handys, nicht UTC).
     const now = new Date(),
-      running = house.current && house.month === now.toISOString().slice(0, 7),
+      phoneMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+      running = house.current && house.month === phoneMonth,
       today = running ? now.getDate() / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() : null;
+    // Die Übersicht schreibt nur der PC: Ist sie aus einem älteren Monat, sagt das Handy es, statt alte Zahlen als
+    // „diesen Monat“ zu zeigen.
+    const stale = el("house-stale");
+    stale.hidden = !o.month || o.month >= phoneMonth;
+    stale.textContent = stale.hidden
+      ? ""
+      : `Stand vom PC aus ${monthText(o.month)}. Für ${monthText(phoneMonth)} die App am PC öffnen, dann gleicht sie ab.`;
     const rest = el("house-rest");
+    // Im laufenden Monat ist vieles (Miete, Versicherungen) schon zu Anfang abgebucht: kein Urteil „überzogen“.
     rest.textContent =
       house.spend.rest < 0
-        ? "Überzogen um " + euros(-house.spend.rest)
+        ? (running ? "Bisher über Plan um " : "Überzogen um ") + euros(-house.spend.rest)
         : (running ? "Rest im Monat " : "Übrig ") + euros(house.spend.rest);
     rest.className = "house-rest" + (house.spend.rest < 0 ? " minus" : "");
     el("house-meters").replaceChildren(
       meter({ name: "Ausgaben", actual: house.spend.actual, plan: house.spend.plan, today, big: true }),
+      ...(house.saved.plan || house.saved.actual
+        ? [meter({ name: "Sparen & Anlage", actual: house.saved.actual, plan: house.saved.plan, income: true, today })]
+        : []),
       ...(house.income.plan || house.income.actual
         ? [
             meter({
@@ -215,6 +228,18 @@ export function mountOverview(el, { openInvest }) {
         : [])
     );
     el("house-rows").replaceChildren(...spend.map((r) => meter({ ...r, today })));
+    el("house-oneoffs-box").hidden = !house.oneOffs.length;
+    el("house-oneoffs").replaceChildren(
+      ...house.oneOffs.map((b) => {
+        const row = tag("li");
+        row.append(
+          tag("span", dayText(b.date, true) + " · " + b.name),
+          tag("b", (b.kind === "Einnahme" ? "+" : "−") + euros(b.cents), b.kind === "Einnahme" ? "plus" : ""),
+          tag("small", b.group || "ohne Gruppe")
+        );
+        return row;
+      })
+    );
     el("house-bookings-box").hidden = !house.current || !house.bookings?.length;
     el("house-bookings").replaceChildren(
       ...(house.bookings || []).map((b) => {
@@ -254,8 +279,9 @@ export function mountOverview(el, { openInvest }) {
       revealed = false;
       clearTimeout(timer);
       el("reveal").setAttribute("aria-pressed", "false");
-      for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings"])
+      for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
         el(id).replaceChildren();
+      el("house-stale").textContent = "";
       for (const id of [
         "wealth-net",
         "wealth-note",

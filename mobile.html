@@ -157,12 +157,18 @@
             </p>
             <p>
               Mit ‹ und › blätterst du durch die letzten Monate. Große einmalige Posten (etwa ein Autokauf) zählen wie am
-              PC nicht mit. Neue Barzahlungen erscheinen nach dem nächsten Abgleich am PC.
+              PC nicht mit und stehen unten unter „Einmalig“. Sparen &amp; Anlage (Sparrate, Tagesgeld, Depot) ist kein
+              Verbrauch und hat einen eigenen Balken. Neue Barzahlungen erscheinen nach dem nächsten Abgleich am PC.
             </p>
           </div>
+          <p id="house-stale" class="muted" hidden></p>
           <p id="house-rest" class="house-rest"></p>
           <ul id="house-meters" class="rows meters"></ul>
           <ul id="house-rows" class="rows"></ul>
+          <details id="house-oneoffs-box" class="positions" hidden>
+            <summary>Einmalig, nicht mitgezählt</summary>
+            <ul id="house-oneoffs" class="rows"></ul>
+          </details>
           <details id="house-bookings-box" class="positions" hidden>
             <summary>Letzte Buchungen</summary>
             <ul id="house-bookings" class="rows"></ul>

@@ -55,7 +55,9 @@ export function photoTarget({ type, size, width, height }, edge = PHOTO_EDGE) {
 
 const INVEST_DEPOTS = 8,
   INVEST_POSITIONS = 60,
-  BOOKINGS = 15;
+  BOOKINGS = 15,
+  // Budgetgruppe „Sparen & Anlage“ (plan-actual.mjs): kein Verbrauch.
+  SAVING = "sparen";
 const cents = (v) => (Number.isSafeInteger(v) ? v : null),
   clean = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : ""),
   day = (v) => (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v) ? v.slice(0, 10) : "");
@@ -84,7 +86,10 @@ function investDepot(d, name = clean(d?.name, 40)) {
  * negativ = überzogen), Summen für Ausgaben und Einnahmen und die letzten Buchungen (null bei einer Übersicht vor
  * Fassung 3). Unlesbare Zeilen fallen einzeln weg. month wählt einen früheren Monat aus overview.months (ab Fassung 5);
  * unbekannt oder leer = aktueller Monat. Buchungen gibt es nur für den aktuellen Monat.
- * @return {month, current, rows: [{kind, name, plan, actual, rest}], spend: {plan, actual, rest}, income: {plan, actual},
+ * Die Gruppe „Sparen & Anlage“ (group "sparen") ist wie am PC kein Verbrauch: Sie fehlt in spend und income und steht
+ * in saved (Philipp, 08.12.2026: Haushalt am Handy „komplett falsch“, weil Sparrate und Tagesgeld mitzählten).
+ * @return {month, current, rows: [{kind, group, name, plan, actual, rest}], spend: {plan, actual, rest},
+ *   income: {plan, actual}, saved: {plan, actual}, oneOffs: [{date, name, cents, kind, group}],
  *   bookings: [{date, name, cents, kind, group}] oder null}
  */
 export function householdOf(overview, month = "") {
@@ -96,10 +101,28 @@ export function householdOf(overview, month = "") {
       actual = cents(r?.actual),
       name = clean(r?.name, 60);
     if (!name || !["Ausgabe", "Einnahme"].includes(r.kind)) return [];
-    return [{ kind: r.kind, name, plan, actual, rest: plan ? plan - (actual || 0) : null }];
+    return [{ kind: r.kind, group: clean(r.group, 30), name, plan, actual, rest: plan ? plan - (actual || 0) : null }];
   });
-  const sum = (kind, key) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + (r[key] || 0), 0);
+  const sum = (kind, key, saving = false) =>
+    rows.filter((r) => r.kind === kind && (r.group === SAVING) === saving).reduce((s, r) => s + (r[key] || 0), 0);
   const spend = { plan: sum("Ausgabe", "plan"), actual: sum("Ausgabe", "actual") };
+  const shown = picked ? month : typeof overview?.month === "string" ? overview.month : "";
+  // Ab Fassung 7: große Einzelposten, die im Ist fehlen; hier nur die des gezeigten Monats.
+  const oneOffs = (Array.isArray(overview?.oneOffs) ? overview.oneOffs : []).flatMap((b) => {
+    const amount = cents(b?.cents),
+      date = day(b?.date);
+    return amount === null || !date || date.slice(0, 7) !== shown
+      ? []
+      : [
+          {
+            date,
+            name: clean(b.name, 40) || "Buchung",
+            cents: amount,
+            kind: b.kind === "Einnahme" ? "Einnahme" : "Ausgabe",
+            group: clean(b.group, 60)
+          }
+        ];
+  });
   const bookings = Array.isArray(overview?.bookings)
     ? overview.bookings.slice(0, BOOKINGS).flatMap((b) => {
         const amount = cents(b?.cents),
@@ -118,11 +141,17 @@ export function householdOf(overview, month = "") {
       })
     : null;
   return {
-    month: picked ? month : typeof overview?.month === "string" ? overview.month : "",
+    month: shown,
     current: !picked || month === overview?.month,
     rows,
     spend: { ...spend, rest: spend.plan - spend.actual },
     income: { plan: sum("Einnahme", "plan"), actual: sum("Einnahme", "actual") },
+    // Gespart = Einzahlungen in Sparen & Anlage minus Entnahmen daraus.
+    saved: {
+      plan: sum("Ausgabe", "plan", true),
+      actual: sum("Ausgabe", "actual", true) - sum("Einnahme", "actual", true)
+    },
+    oneOffs,
     bookings
   };
 }
