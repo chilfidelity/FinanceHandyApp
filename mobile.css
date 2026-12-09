@@ -412,7 +412,8 @@ textarea {
   background: var(--paper);
   font-weight: 400;
 }
-textarea {
+/* Nur der Koppelcode wird groß angezeigt; sonst ließ jedes Textfeld (auch die Frage an Claude) nur Großbuchstaben sehen. */
+#pair-code {
   font-family: ui-monospace, Consolas, monospace;
   text-transform: uppercase;
 }
@@ -1030,6 +1031,56 @@ button.wide {
 }
 .ask-log small {
   color: var(--muted);
+}
+/* Frage und Antwort als zuklappbarer Block wie am PC */
+.ask-turn > summary {
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.ask-turn:not([open]) > summary {
+  font-weight: 600;
+  color: var(--muted);
+}
+.ask-past {
+  margin-top: 1.4rem;
+}
+.ask-past-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.ask-chat {
+  background: var(--soft-2);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 0 0.9rem;
+}
+.ask-chat > summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 0.6rem 0;
+}
+.ask-chat > summary b {
+  overflow-wrap: anywhere;
+}
+.ask-chat > summary small {
+  display: block;
+  margin-left: 1.1rem;
+  color: var(--muted);
+}
+.ask-chat .ask-log {
+  margin-top: 0.4rem;
+}
+.ask-chat .row-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.8rem;
 }
 #ask-text {
   width: 100%;

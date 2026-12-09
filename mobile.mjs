@@ -35,7 +35,13 @@ import {
   loadKey,
   packText,
   rowsOf,
-  saveKey
+  saveKey,
+  newChat,
+  addTurn,
+  chatTitle,
+  chatLine,
+  saveChats,
+  loadChats
 } from "./mobile-assistant.mjs";
 
 const el = (id) => document.getElementById(id);
@@ -172,8 +178,8 @@ function renewSilently() {
       signedIn: stored(SIGNED) === "1",
       online: navigator.onLine,
       visible: document.visibilityState !== "hidden",
-      // Nicht mitten im Tippen wegleiten und kein Gespräch mit Claude verlieren (es lebt nur in dieser Seite).
-      busy: Boolean(document.activeElement?.matches?.("input, textarea, select")) || asking || askHistory.length > 0,
+      // Nicht mitten im Tippen oder während Claude antwortet wegleiten (Gespräche sind gespeichert).
+      busy: Boolean(document.activeElement?.matches?.("input, textarea, select")) || asking,
       until: current?.until || 0,
       failedAt: Number(stored(FAILED) || 0),
       triedAt: Number(stored(TRIED) || 0)
@@ -498,14 +504,34 @@ function drawDocs() {
 }
 
 /** Leert alles, was Daten zeigt; danach steht nur noch Sperre oder Koppeln da. */
-// --- Assistent (Tab „Fragen“): Gespräch nur in dieser Sitzung, beim Sperren geleert.
-let askHistory = [],
+// --- Assistent (Tab „Fragen“): Gespräche verschlüsselt auf dem Handy (saveChats), beim Sperren aus der Seite
+// geleert. Jede Frage mit Antwort ist zuklappbar, frühere Gespräche lassen sich ansehen und fortführen.
+let chats = null, // null: noch nicht gelesen (nach dem Entsperren)
+  chatId = null, // laufendes Gespräch; null: das nächste ist neu
   asking = false;
+const opened = new Map(); // "Gespräch|Nummer" → aufgeklappt? Ohne Eintrag: nur die neueste Antwort offen
 const chosenModel = () => (Object.hasOwn(MODELS, stored(MODEL) || "") ? stored(MODEL) : DEFAULT_MODEL);
+const currentChat = () => (chats || []).find((c) => c.id === chatId) || null;
+
+/** Eine Frage mit Antwort als zuklappbarer Block wie am PC. */
+function turnBlock(chat, turn, index) {
+  const key = chat.id + "|" + index,
+    block = tag("details", null, "ask-turn"),
+    answer = renderMarkdown(turn.answer);
+  block.open = opened.get(key) ?? index === chat.turns.length - 1;
+  block.ontoggle = () => opened.set(key, block.open);
+  answer.classList.add("ask-answer");
+  block.append(tag("summary", turn.question), answer, tag("small", turn.cost));
+  const item = tag("li");
+  item.append(block);
+  return item;
+}
 
 async function drawAsk() {
   const pack = packText(view?.overview),
     key = await loadKey(kv);
+  if (chats === null) chats = await loadChats(kv);
+  const chat = currentChat();
   el("ask-state").textContent = !pack
     ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
     : !key
@@ -513,13 +539,37 @@ async function drawAsk() {
       : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · ${MODELS[chosenModel()].name}`;
   el("ask-send").disabled = asking || !pack || !key;
   el("ask-key-forget").hidden = !key;
-  el("ask-clear").hidden = !askHistory.length;
-  el("ask-log").replaceChildren(
-    ...askHistory.map((turn) => {
+  el("ask-clear").hidden = !chat;
+  el("ask-log").replaceChildren(...(chat ? chat.turns.map((turn, i) => turnBlock(chat, turn, i)) : []));
+  // Frühere Gespräche: zugeklappt, mit „Fortführen“ und „Löschen“.
+  const past = chats.filter((c) => c.id !== chatId);
+  el("ask-past").hidden = !past.length;
+  el("ask-past-list").replaceChildren(
+    ...past.map((c) => {
+      const box = tag("details", null, "ask-chat"),
+        head = tag("summary"),
+        turns = tag("ol", null, "ask-log"),
+        buttons = tag("div", null, "row-actions");
+      head.append(tag("b", chatTitle(c)), tag("small", chatLine(c)));
+      turns.append(...c.turns.map((turn, i) => turnBlock(c, turn, i)));
+      const go = action("Fortführen", async () => {
+        chatId = c.id;
+        await drawAsk();
+        el("ask-text").focus();
+      });
+      go.className = "primary";
+      buttons.append(
+        go,
+        action("Löschen", async () => {
+          if (!confirm(`Gespräch „${chatTitle(c)}“ von diesem Handy löschen?`)) return;
+          chats = chats.filter((x) => x.id !== c.id);
+          await saveChats(kv, chats);
+          await drawAsk();
+        })
+      );
+      box.append(head, turns, buttons);
       const item = tag("li");
-      const answer = renderMarkdown(turn.answer);
-      answer.classList.add("ask-answer");
-      item.append(tag("b", turn.question), answer, tag("small", turn.cost));
+      item.append(box);
       return item;
     })
   );
@@ -540,19 +590,25 @@ function mountAsk() {
     await drawAsk();
     try {
       const model = chosenModel(),
+        chat = currentChat() || newChat(),
         result = await ask({
           key: await loadKey(kv),
-          request: buildRequest({ pack: packText(view?.overview), history: askHistory, question, model }),
+          request: buildRequest({ pack: packText(view?.overview), history: chat.turns, question, model }),
           rows: rowsOf(view?.overview)
         });
-      askHistory.push({
+      chats = addTurn(chats || [], chat, {
         question: question.trim(),
         answer: result.text,
         cost:
           costText(result.cents) +
           (result.lookups ? ` · ${result.lookups} ${result.lookups === 1 ? "Abfrage" : "Abfragen"} der Umsätze` : "")
       });
+      chatId = chat.id;
+      // Ältere Antworten zuklappen, die neue bleibt offen.
+      for (let i = 0; i < chats[0].turns.length - 1; i++) opened.set(chat.id + "|" + i, false);
+      opened.delete(chat.id + "|" + (chats[0].turns.length - 1));
       el("ask-text").value = "";
+      await saveChats(kv, chats);
     } catch (error) {
       el("ask-error").textContent = error.message;
     } finally {
@@ -561,8 +617,9 @@ function mountAsk() {
       await drawAsk();
     }
   };
+  // Das laufende Gespräch bleibt gespeichert und steht danach unter „Frühere Gespräche“.
   el("ask-clear").onclick = async () => {
-    askHistory = [];
+    chatId = null;
     await drawAsk();
   };
   const keyNote = (text, ok) => {
@@ -599,8 +656,10 @@ function mountAsk() {
 
 function wipe() {
   view = null;
-  askHistory = [];
+  chats = null; // liegt verschlüsselt im Handy, nach dem Entsperren neu gelesen
+  opened.clear();
   el("ask-log").replaceChildren();
+  el("ask-past-list").replaceChildren();
   taxShown = "";
   overview.wipe();
   invest.wipe();
@@ -795,6 +854,8 @@ function mount() {
     if (!confirm(question)) return;
     await engine.unpair();
     await saveKey(kv, "");
+    await saveChats(kv, []);
+    chatId = null;
     await lock.reset();
     await forgetGoogle();
     unlocked = false;

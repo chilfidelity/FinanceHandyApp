@@ -4,7 +4,8 @@
  * Das Handy fragt Claude direkt über die Claude-API mit Philipps eigenem API-Schlüssel; der PC muss nicht laufen.
  * Ausnahme von „API-Schlüssel nie in den Browser“ (Philipp, 05.12.2026): Der Schlüssel liegt nur auf diesem Handy,
  * verschlüsselt mit einem nicht exportierbaren Geräteschlüssel, hinter der App-Sperre, nie im Drive und nie in der Akte.
- * Gesendet wird der Auskunftsstand vom PC (handy-knowledge.mjs, bereits geschwärzt) und das Gespräch dieser Sitzung.
+ * Gesendet wird der Auskunftsstand vom PC (handy-knowledge.mjs, bereits geschwärzt) und das laufende Gespräch.
+ * Gespräche bleiben verschlüsselt auf dem Handy (saveChats), zum Ansehen und Fortführen.
  * Ohne Build-Schritt und mit strenger CSP ('self') gibt es am Handy kein npm-Paket; darum ein schlichtes fetch an
  * /v1/messages. Der große, gleichbleibende Teil (Regeln und Auskunftsstand) wird zwischengespeichert, Folgefragen kosten
  * so nur einen Bruchteil.
@@ -334,31 +335,91 @@ export function keyProblem(text) {
   return "";
 }
 
+/** Nicht exportierbarer Geräteschlüssel für alles, was der Assistent auf dem Handy verschlüsselt ablegt. */
+async function deviceKey(kv, subtle) {
+  let device = await kv.get(DEVICE_KEY);
+  if (!device) {
+    device = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    await kv.set(DEVICE_KEY, device);
+  }
+  return device;
+}
+async function seal(kv, name, text, subtle) {
+  const device = await deviceKey(kv, subtle),
+    iv = globalThis.crypto.getRandomValues(new Uint8Array(12)),
+    sealed = await subtle.encrypt({ name: "AES-GCM", iv }, device, new TextEncoder().encode(text));
+  await kv.set(name, { iv, data: new Uint8Array(sealed) });
+}
+async function unseal(kv, name, subtle) {
+  const sealed = await kv.get(name),
+    device = await kv.get(DEVICE_KEY);
+  if (!sealed || !device) return "";
+  try {
+    return new TextDecoder().decode(await subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, device, sealed.data));
+  } catch {
+    return "";
+  }
+}
+
 /** @brief Speichert den API-Schlüssel verschlüsselt (kv wie in mobile.mjs). Leer = löschen. */
 export async function saveKey(kv, key, subtle = globalThis.crypto.subtle) {
   const text = cleanKey(key);
   if (!text) return kv.del(SEALED);
   const problem = keyProblem(text);
   if (problem) throw new Error(problem);
-  let device = await kv.get(DEVICE_KEY);
-  if (!device) {
-    device = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-    await kv.set(DEVICE_KEY, device);
-  }
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12)),
-    sealed = await subtle.encrypt({ name: "AES-GCM", iv }, device, new TextEncoder().encode(text));
-  await kv.set(SEALED, { iv, data: new Uint8Array(sealed) });
+  await seal(kv, SEALED, text, subtle);
 }
 
 /** @brief Liest den API-Schlüssel oder "" ohne Schlüssel. */
-export async function loadKey(kv, subtle = globalThis.crypto.subtle) {
-  const sealed = await kv.get(SEALED),
-    device = await kv.get(DEVICE_KEY);
-  if (!sealed || !device) return "";
+export const loadKey = (kv, subtle = globalThis.crypto.subtle) => unseal(kv, SEALED, subtle);
+
+// --- Gespräche (Philipp, 09.12.2026: „die letzte frage antwort session verloren“, zuklappbar wie am PC,
+// später ansehen oder fortführen). Verschlüsselt mit demselben Geräteschlüssel, nur auf diesem Handy, hinter der
+// App-Sperre, nie im Drive oder in der Akte; Entkoppeln löscht sie.
+const CHATS = "assistent.gespraeche";
+/** So viele Gespräche und Fragen je Gespräch bleiben, die ältesten fallen zuerst heraus. */
+export const CHAT_LIMIT = 30,
+  TURN_LIMIT = 60;
+
+/** @brief Neues, leeres Gespräch. */
+export const newChat = (now = new Date()) => ({ id: now.toISOString(), at: now.toISOString(), turns: [] });
+
+/**
+ * @brief Hängt eine Frage mit Antwort an ein Gespräch und legt es nach vorn (zuletzt benutzt zuerst).
+ * @return neue Liste; das Gespräch selbst ist danach chats[0]
+ */
+export function addTurn(chats, chat, turn, now = new Date()) {
+  const next = { ...chat, at: now.toISOString(), turns: [...chat.turns, { ...turn, at: now.toISOString() }] };
+  next.turns = next.turns.slice(-TURN_LIMIT);
+  return [next, ...chats.filter((c) => c.id !== chat.id)].slice(0, CHAT_LIMIT);
+}
+
+/** @brief Überschrift eines Gesprächs: die erste Frage, gekürzt. */
+export function chatTitle(chat) {
+  const first = String(chat?.turns?.[0]?.question || "Leeres Gespräch").replace(/\s+/g, " ");
+  return first.length > 70 ? first.slice(0, 69) + "…" : first;
+}
+
+/** @brief Kurzzeile, etwa „3 Fragen · 09.12.2026“. */
+export function chatLine(chat) {
+  const n = chat.turns.length,
+    day = String(chat.at || "").slice(0, 10);
+  return `${n} ${n === 1 ? "Frage" : "Fragen"} · ${day.split("-").reverse().join(".")}`;
+}
+
+/** @brief Speichert alle Gespräche verschlüsselt; leere Liste löscht. */
+export async function saveChats(kv, chats, subtle = globalThis.crypto.subtle) {
+  const kept = chats.filter((c) => c.turns.length);
+  if (!kept.length) return kv.del(CHATS);
+  await seal(kv, CHATS, JSON.stringify(kept), subtle);
+}
+
+/** @brief Liest die Gespräche; [] wenn keine da oder nicht lesbar. */
+export async function loadChats(kv, subtle = globalThis.crypto.subtle) {
   try {
-    const plain = await subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, device, sealed.data);
-    return new TextDecoder().decode(plain);
+    const list = JSON.parse((await unseal(kv, CHATS, subtle)) || "[]");
+    return Array.isArray(list) ? list.filter((c) => c?.id && Array.isArray(c.turns)) : [];
   } catch {
-    return "";
+    return [];
   }
 }
