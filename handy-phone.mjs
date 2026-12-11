@@ -26,6 +26,7 @@ import {
 } from "./handy-sync.mjs";
 import { addText, changeItem, checkItem, mergeItems, monotonicClock } from "./shopping.mjs";
 import { checkCash } from "./cash.mjs";
+import { KINDS } from "./security-names.mjs";
 import { checkTaskText } from "./assistant.mjs";
 import { checkReason, investViewsOf, planChange } from "./handy-invest-view.mjs";
 
@@ -74,7 +75,10 @@ function investDepot(d, name = clean(d?.name, 40)) {
             name: label,
             value: worth,
             share: Number.isFinite(p.share) ? Math.min(1, Math.max(0, p.share)) : null,
-            gain: cents(p.gain) // erst ab Fassung 3 der Übersicht, sonst null
+            gain: cents(p.gain), // erst ab Fassung 3 der Übersicht, sonst null
+            // Anlageform und Währung als Tags, nur wenn bekannt; ältere Übersichten haben sie nicht.
+            ...(KINDS.includes(p.kind) ? { kind: p.kind } : {}),
+            ...(typeof p.currency === "string" && /^[A-Z]{3}$/.test(p.currency) ? { currency: p.currency } : {})
           }
         ];
   });

@@ -278,6 +278,53 @@ main {
   flex-basis: 100%;
   color: var(--muted);
 }
+/* Position: Name mit Marken für Anlageform und Währung (11.12.2026). Schrift bleibt Tintenfarbe, die Farbe trägt
+   nur Fläche und Rand; je Art fest, Fremdwährung orange als Hinweis auf Wechselkurs. */
+.pos-name {
+  flex: 1 1 12rem;
+}
+.sec-tag {
+  --k: var(--rule-strong);
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--k) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k) 18%, var(--paper));
+  color: var(--ink-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
+.sec-tag.kind-0 {
+  --k: #3f7fc1; /* Aktie */
+}
+.sec-tag.kind-1 {
+  --k: #1f9e9a; /* ETF */
+}
+.sec-tag.kind-2 {
+  --k: #7a5cb8; /* Fonds */
+}
+.sec-tag.kind-3 {
+  --k: #6b7684; /* Anleihe */
+}
+.sec-tag.kind-4 {
+  --k: #c8a024; /* Rohstoff */
+}
+.sec-tag.kind-5 {
+  --k: #a8553a; /* Zertifikat */
+}
+.sec-tag.kind-6 {
+  --k: #b8487f; /* Krypto */
+}
+.sec-tag.cur-eur {
+  --k: var(--accent);
+}
+.sec-tag.cur-other {
+  --k: #d9822b;
+}
 .bar-row {
   display: block !important;
 }

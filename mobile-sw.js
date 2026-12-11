@@ -26,6 +26,7 @@ const PROGRAM = [
   "shopping.mjs",
   "handy-sync.mjs",
   "handy-phone.mjs",
+  "security-names.mjs",
   "handy-store.mjs",
   "handy-lock.mjs",
   "mobile-overview.mjs",

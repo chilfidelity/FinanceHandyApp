@@ -11,6 +11,15 @@
 import { tag, action } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
 import { investmentOf } from "./handy-phone.mjs";
+import { KINDS } from "./security-names.mjs";
+
+/** Anlageform und Währung als kleine farbige Marken hinter dem Namen (Farbe je Art fest, nicht nach Rang). */
+function securityTags(p) {
+  const out = [];
+  if (p.kind) out.push(tag("span", p.kind, "sec-tag kind-" + KINDS.indexOf(p.kind)));
+  if (p.currency) out.push(tag("span", p.currency, "sec-tag cur-" + (p.currency === "EUR" ? "eur" : "other")));
+  return out;
+}
 import {
   LEVELS,
   MAX_REASON,
@@ -283,7 +292,9 @@ export function mountInvest(el, { engine, changed }) {
       const row = (p) => {
         const li = tag("li"),
           info = tag("small");
-        li.append(tag("span", p.name), tag("b", euros(p.value)));
+        const head = tag("span", null, "pos-name");
+        head.append(p.name, ...securityTags(p));
+        li.append(head, tag("b", euros(p.value)));
         if (p.share !== null) info.append(percent(p.share) + " von " + found.title);
         if (p.gain !== null) {
           if (p.share !== null) info.append(" · ");
