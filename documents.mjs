@@ -86,6 +86,8 @@ export async function acceptDocument(book, item, scope) {
     scope,
     year: d.area === "Steuer" ? d.year : "",
     addedAt: new Date().toISOString(),
+    // Was beim Einlesen drinstand (ein, zwei Sätze), damit der Assistent später mehr als den Dateinamen kennt.
+    ...(typeof item.about === "string" && item.about.trim() ? { about: item.about.trim().slice(0, 400) } : {}),
     ...(d.area === "Haushalt" ? { date: d.date, cents, kind: d.kind, category: d.category } : {})
   });
   return true;

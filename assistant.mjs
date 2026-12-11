@@ -131,6 +131,42 @@ export function yearSources(book, year) {
   }
   return rows;
 }
+const OTHER_AREAS = ["Depot", "Haushalt", "Sonstiges"],
+  TAX_SCOPES = ["Philipp", "Andrea", "Gemeinsam"];
+/**
+ * @brief Belege unter Depot, Haushalt oder Sonstiges mit Original in der Akte, jede Datei einmal, neueste zuerst.
+ * Nur in der Gesamtakte vollständig; die Personenansicht zeigt nur Steuerbelege.
+ */
+export function otherDocuments(book) {
+  const seen = new Set();
+  return (book.work.documents || [])
+    .filter((d) => OTHER_AREAS.includes(d.area) && book.originals.has(d.id))
+    .sort((a, b) => String(b.addedAt || "").localeCompare(String(a.addedAt || "")))
+    .filter((d) => !seen.has(d.id) && seen.add(d.id));
+}
+/**
+ * @brief Legt einen Beleg aus Depot, Haushalt oder Sonstiges zusätzlich unter Steuer <year> ab.
+ * Er bleibt auch dort, wo er lag; das Original wird nicht kopiert. Wie von Hand im Abschnitt „Steuer machen“.
+ * @return Name und Bereich, false, wenn er im Jahr schon liegt
+ */
+export function fileForTaxYear(book, id, year) {
+  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1900) throw new Error("Ein vierstelliges Steuerjahr nennen.");
+  const doc = otherDocuments(book).find((d) => d.id === id);
+  if (!doc) throw new Error("Diesen Beleg gibt es unter Depot, Haushalt oder Sonstiges nicht.");
+  if (yearSources(book, year).some((s) => s.id === id)) return false;
+  const scope = TAX_SCOPES.includes(doc.scope) ? doc.scope : "Gemeinsam";
+  book.links.push({ id, name: doc.name, scope, year });
+  book.work.documents.push({
+    id,
+    name: doc.name,
+    area: "Steuer",
+    scope,
+    year,
+    addedAt: new Date().toISOString(),
+    ...(doc.about ? { about: doc.about } : {})
+  });
+  return { name: doc.name, area: doc.area };
+}
 /** @brief Erstellt den aufgabenbezogenen Kontext mit Belegen und bestätigtem Wissen. */
 export function plan(book, question, year, preference = "auto") {
   const agent = route(question, preference),
