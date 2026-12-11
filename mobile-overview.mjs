@@ -209,6 +209,16 @@ export function mountOverview(el, { openInvest }) {
         ? (running ? "Bisher über Plan um " : "Überzogen um ") + euros(-house.spend.rest)
         : (running ? "Rest im Monat " : "Übrig ") + euros(house.spend.rest);
     rest.className = "house-rest" + (house.spend.rest < 0 ? " minus" : "");
+    // Monatsergebnis: gleicht etwa Weihnachtsgeld höhere Ausgaben aus? Ohne Sparen & Anlage.
+    const net = el("house-net");
+    net.hidden = house.net === null;
+    net.replaceChildren();
+    if (house.net !== null)
+      net.append(
+        running ? "Monatsergebnis bisher " : "Monatsergebnis ",
+        tag("b", (house.net < 0 ? "−" : "+") + euros(Math.abs(house.net)), house.net < 0 ? "minus" : "plus"),
+        tag("small", " Einnahmen minus Ausgaben, ohne Sparen")
+      );
     el("house-meters").replaceChildren(
       meter({ name: "Ausgaben", actual: house.spend.actual, plan: house.spend.plan, today, big: true }),
       ...(house.saved.plan || house.saved.actual

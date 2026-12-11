@@ -93,7 +93,7 @@ function investDepot(d, name = clean(d?.name, 40)) {
  * Die Gruppe „Sparen & Anlage“ (group "sparen") ist wie am PC kein Verbrauch: Sie fehlt in spend und income und steht
  * in saved (Philipp, 08.12.2026: Haushalt am Handy „komplett falsch“, weil Sparrate und Tagesgeld mitzählten).
  * @return {month, current, rows: [{kind, group, name, plan, actual, rest}], spend: {plan, actual, rest},
- *   income: {plan, actual}, saved: {plan, actual}, oneOffs: [{date, name, cents, kind, group}],
+ *   income: {plan, actual}, net: Cent oder null, saved: {plan, actual}, oneOffs: [{date, name, cents, kind, group}],
  *   bookings: [{date, name, cents, kind, group}] oder null}
  */
 export function householdOf(overview, month = "") {
@@ -144,12 +144,18 @@ export function householdOf(overview, month = "") {
             ];
       })
     : null;
+  const income = { plan: sum("Einnahme", "plan"), actual: sum("Einnahme", "actual") };
   return {
     month: shown,
     current: !picked || month === overview?.month,
     rows,
     spend: { ...spend, rest: spend.plan - spend.actual },
-    income: { plan: sum("Einnahme", "plan"), actual: sum("Einnahme", "actual") },
+    income,
+    // Monatsergebnis (ab Fassung 8 abschaltbar): Einnahmen minus Ausgaben, ohne Sparen & Anlage; null ohne Buchung.
+    net:
+      overview?.householdOptions?.monthResult === false || !rows.some((r) => r.actual !== null)
+        ? null
+        : income.actual - spend.actual,
     // Gespart = Einzahlungen in Sparen & Anlage minus Entnahmen daraus.
     saved: {
       plan: sum("Ausgabe", "plan", true),

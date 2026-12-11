@@ -283,10 +283,16 @@ main {
 .pos-name {
   flex: 1 1 12rem;
 }
+/* Marken immer in einer eigenen Zeile unter dem Namen (Philipp 11.12.: „nicht noch danebenquetschen“). */
+.sec-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+}
 .sec-tag {
   --k: var(--rule-strong);
   display: inline-block;
-  margin-left: 0.35rem;
   padding: 0 0.4rem;
   border: 1px solid color-mix(in srgb, var(--k) 55%, transparent);
   border-radius: 999px;
@@ -786,6 +792,14 @@ input[type="checkbox"] {
   font-weight: 700;
   margin: 0.1rem 0 0.2rem;
   font-variant-numeric: tabular-nums;
+}
+.house-net {
+  margin: 0 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.house-net small {
+  display: block;
+  color: var(--muted);
 }
 button.link {
   min-height: 44px;

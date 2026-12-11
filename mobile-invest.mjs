@@ -15,10 +15,11 @@ import { KINDS } from "./security-names.mjs";
 
 /** Anlageform und Währung als kleine farbige Marken hinter dem Namen (Farbe je Art fest, nicht nach Rang). */
 function securityTags(p) {
-  const out = [];
-  if (p.kind) out.push(tag("span", p.kind, "sec-tag kind-" + KINDS.indexOf(p.kind)));
-  if (p.currency) out.push(tag("span", p.currency, "sec-tag cur-" + (p.currency === "EUR" ? "eur" : "other")));
-  return out;
+  if (!p.kind && !p.currency) return [];
+  const box = tag("span", null, "sec-tags");
+  if (p.kind) box.append(tag("span", p.kind, "sec-tag kind-" + KINDS.indexOf(p.kind)));
+  if (p.currency) box.append(tag("span", p.currency, "sec-tag cur-" + (p.currency === "EUR" ? "eur" : "other")));
+  return [box];
 }
 import {
   LEVELS,
