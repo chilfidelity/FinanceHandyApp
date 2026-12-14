@@ -65,7 +65,9 @@ self.addEventListener("fetch", (event) => {
   url.hash = "";
   if (request.method !== "GET" || !programUrls.has(url.href)) return;
   event.respondWith(
-    fetch(request)
+    // no-cache: beim Server nachfragen statt Browser-Zwischenspeicher, sonst mischt sich nach einem Update kurz
+    // neues und altes Programm (fehlende Exporte, leere Seite).
+    fetch(request, { cache: "no-cache" })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

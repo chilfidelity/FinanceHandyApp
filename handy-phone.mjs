@@ -213,7 +213,7 @@ export function noteItems(row, changes = []) {
         .map((i) => ({ text: i.text, done: Boolean(i.done), own: Boolean(i.own), pending: "" }))
     : (Array.isArray(row.tasks) ? row.tasks : [])
         .filter((t) => typeof t === "string")
-        .map((text) => ({ text, done: false, own: false, pending: "" }));
+        .map((text) => ({ text, done: false, own: false, pending: "", legacy: true }));
   for (const c of changes.filter((c) => c.year === row.year && c.who === who)) {
     const item = items.find((i) => i.text === c.text);
     if (!item) continue;
@@ -361,11 +361,17 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       if (!["check", "uncheck", "remove", "edit"].includes(action)) throw new Error("Unbekannte Änderung.");
       if ((action === "remove" || action === "edit") && !item.own)
         throw new Error("Diesen Punkt setzt die App selbst. Er lässt sich nur abhaken.");
-      const entry = { type: "taskchange", id: newId(device), year: y, who: scope, text, action };
+      // at: der PC übernimmt Änderungen mehrerer Handys in zeitlicher Folge.
+      const entry = { type: "taskchange", id: newId(device), year: y, who: scope, text, action, at: now() };
       if (action === "edit") {
         const task = checkTaskText(y, to);
         if (task.text === text) return;
-        if (items.some((i) => i.text === task.text)) throw new Error("Diesen Prüfpunkt gibt es schon.");
+        // Auch gegen Merkpunkte, die noch zum PC unterwegs sind: dort käme sonst „gibt es schon“.
+        if (
+          items.some((i) => i.text === task.text) ||
+          view.notes.some((n) => n.year === y && n.who === scope && n.text === task.text)
+        )
+          throw new Error("Diesen Prüfpunkt gibt es schon.");
         entry.to = task.text;
       }
       await push(entry);

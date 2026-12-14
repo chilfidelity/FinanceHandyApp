@@ -443,6 +443,8 @@ main {
   color: var(--muted);
 }
 .tax-task small {
+  flex: none;
+  flex-basis: auto;
   font-size: 0.8rem;
 }
 .tax-task .remove {
@@ -1613,4 +1615,11 @@ button.wide {
 button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* Mehr Prüfpunkte, als das Handy zeigt */
+.tax-row li.tax-more {
+  color: var(--muted, #5b6b64);
+  font-size: 0.85rem;
+  padding: 0.25rem 0;
 }

@@ -324,19 +324,28 @@ const drafts = new Map();
 let noteProblem = { key: "", text: "" },
   taxShown = "";
 
-let editingNote = ""; // Schlüssel des Punkts, dessen Text gerade geändert wird
+let editingNote = "", // Schlüssel des Punkts, dessen Text gerade geändert wird
+  focusEdit = false; // nur beim Öffnen des Änderungsfelds den Fokus setzen, nicht bei jedem Neuzeichnen
 
-/** Ändert einen Merkpunkt und gleicht kurz danach ab; Fehler stehen unter der Zeile des Jahres. */
+/** Ändert einen Merkpunkt und gleicht kurz danach ab; Fehler stehen unter der Zeile des Jahres. @return ok */
 async function changeNote(key, change) {
+  let ok = false;
   try {
     await engine.changeNote(change);
     noteProblem = { key: "", text: "" };
+    ok = true;
   } catch (error) {
     noteProblem = { key, text: error.message };
   }
+  if (ok && change.action === "edit") {
+    drafts.delete("edit|" + key + "|" + change.text);
+    editingNote = "";
+  }
+  taxShown = "";
   await draw();
   clearTimeout(soon);
   soon = setTimeout(sync, 800);
+  return ok;
 }
 
 /** Eine Zeile der Steuer-Erinnerungen: Haken, Text, bei eigenen Punkten Ändern und Entfernen. */
@@ -348,25 +357,37 @@ function taskLine(year, who, key, item) {
       input = tag("input"),
       save = tag("button", "Speichern"),
       cancel = tag("button", "Abbrechen");
-    input.value = item.text;
+    // Getippter Text übersteht das Neuzeichnen (Abgleich) und einen abgelehnten Versuch.
+    const draft = "edit|" + id;
+    input.value = drafts.get(draft) ?? item.text;
+    input.oninput = () => drafts.set(draft, input.value);
+    input.dataset.focusKey = draft;
     input.maxLength = MAX_TASK;
     input.setAttribute("aria-label", "Prüfpunkt ändern");
     save.type = "submit";
     cancel.type = "button";
     cancel.className = "secondary";
     cancel.onclick = async () => {
+      drafts.delete(draft);
       editingNote = "";
       taxShown = "";
       await draw();
     };
     form.onsubmit = async (event) => {
       event.preventDefault();
-      editingNote = "";
       await changeNote(key, { year, who, text: item.text, action: "edit", to: input.value });
     };
     form.append(input, save, cancel);
     line.append(form);
-    setTimeout(() => input.focus(), 0);
+    if (focusEdit) {
+      focusEdit = false;
+      setTimeout(() => input.focus(), 0);
+    }
+    return line;
+  }
+  // PC mit älterer App: nur Text, Änderungen vom Handy könnte er nicht übernehmen.
+  if (item.legacy) {
+    line.append(tag("span", item.text));
     return line;
   }
   const label = tag("label"),
@@ -380,6 +401,7 @@ function taskLine(year, who, key, item) {
   if (item.own) {
     const edit = action("✎", async () => {
         editingNote = id;
+        focusEdit = true;
         taxShown = "";
         await draw();
       }),
@@ -401,6 +423,15 @@ function drawTax(o) {
   const shown = JSON.stringify([o.tax || [], notes, view?.noteChanges || [], noteProblem, editingNote]);
   if (shown === taxShown) return;
   taxShown = shown;
+  // Fokus und Schreibmarke eines Felds, in dem gerade getippt wird, nach dem Neuzeichnen zurückgeben.
+  const focused = document.activeElement?.dataset?.focusKey;
+  queueMicrotask(() => {
+    const again = focused && [...el("tax-rows").querySelectorAll("input")].find((i) => i.dataset.focusKey === focused);
+    if (again && document.activeElement !== again) {
+      again.focus();
+      again.setSelectionRange?.(again.value.length, again.value.length);
+    }
+  });
   el("tax-rows").replaceChildren(
     ...(o.tax || []).map((r) => {
       const row = tag("li", null, "tax-row"),
@@ -413,6 +444,7 @@ function drawTax(o) {
       // Je Punkt ein Haken; eigene Punkte lassen sich ändern (✎) und entfernen (×) (Philipp, 14.12.2026).
       const tasks = tag("ul", null, "tax-tasks");
       tasks.append(...noteItems(r, view?.noteChanges || []).map((item) => taskLine(r.year, who, key, item)));
+      if (r.more > 0) tasks.append(tag("li", `+${r.more} weitere am PC`, "tax-more"));
       for (const n of notes.filter((n) => n.year === r.year && n.who === who)) {
         const line = tag("li", null, "note-pending");
         line.append(
@@ -432,6 +464,7 @@ function drawTax(o) {
       input.placeholder = "z. B. Spendenquittung suchen";
       input.value = drafts.get(key) || "";
       input.oninput = () => drafts.set(key, input.value);
+      input.dataset.focusKey = "add|" + key;
       label.append("Merkpunkt hinzufügen", input);
       button.type = "submit";
       form.append(label, button);
