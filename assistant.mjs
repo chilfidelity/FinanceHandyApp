@@ -68,6 +68,39 @@ export function addTask(work, year, text) {
   work.notes.push(task);
   return task;
 }
+/** Eigener Prüfpunkt (work.notes) eines Jahres; die festen Punkte der App lassen sich nur abhaken. */
+function ownNote(work, year, text) {
+  const index = work.notes.findIndex((n) => n.year === String(year) && n.text === text);
+  if (index < 0)
+    throw new Error(
+      yearTasks(work, String(year)).some((t) => t.text === text)
+        ? "Diesen Punkt setzt die App selbst. Er lässt sich nur abhaken."
+        : "Diesen Prüfpunkt gibt es nicht mehr."
+    );
+  return index;
+}
+/**
+ * @brief Entfernt einen eigenen Prüfpunkt samt Haken. Dieselbe Regel am PC und für Änderungen vom Handy
+ * (Philipp, 14.12.2026: „nicht nur hinzufügen sondern auch entfernen oder abhaken“).
+ */
+export function removeYearTask(work, year, text) {
+  const index = ownNote(work, year, text);
+  work.notes.splice(index, 1);
+  delete work.checks[JSON.stringify([String(year), text])];
+}
+/** @brief Ändert den Text eines eigenen Prüfpunkts; geprüft wie ein neuer, der Haken bleibt. @return {year, text} */
+export function editYearTask(work, year, text, to) {
+  const index = ownNote(work, year, text),
+    task = checkTaskText(year, to);
+  if (task.text === text) return task;
+  if (yearTasks(work, task.year).some((t) => t.text === task.text)) throw new Error("Diesen Prüfpunkt gibt es schon.");
+  const oldKey = JSON.stringify([task.year, text]),
+    done = work.checks[oldKey];
+  work.notes[index] = { ...work.notes[index], text: task.text };
+  delete work.checks[oldKey];
+  if (done) work.checks[JSON.stringify([task.year, task.text])] = done;
+  return task;
+}
 /** Abweichungen aus dem Abgleich (abgeleitet von tax-compare.mjs), gefiltert auf die Steueransicht. */
 function reviewTasks(work, year) {
   const review = work.taxReviews?.[year],

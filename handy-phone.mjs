@@ -199,6 +199,31 @@ export function investmentOf(overview) {
   };
 }
 
+/**
+ * @brief Prüfpunkte einer Steuerzeile vom PC, mit den Änderungen vom Handy, die der PC noch nicht kennt.
+ * Ein PC mit älterer App liefert nur offene Texte (tasks): dann ohne Haken und ohne „eigen“.
+ * @param row Zeile aus overview.tax; changes view().noteChanges (älteste zuerst)
+ * @return [{text, done, own, pending: ""|"wartet"|"gesendet"}]
+ */
+export function noteItems(row, changes = []) {
+  const who = row.who || "Gesamtakte";
+  let items = Array.isArray(row.items)
+    ? row.items
+        .filter((i) => typeof i?.text === "string")
+        .map((i) => ({ text: i.text, done: Boolean(i.done), own: Boolean(i.own), pending: "" }))
+    : (Array.isArray(row.tasks) ? row.tasks : [])
+        .filter((t) => typeof t === "string")
+        .map((text) => ({ text, done: false, own: false, pending: "" }));
+  for (const c of changes.filter((c) => c.year === row.year && c.who === who)) {
+    const item = items.find((i) => i.text === c.text);
+    if (!item) continue;
+    if (c.action === "remove") items = items.filter((i) => i !== item);
+    else if (c.action === "edit") Object.assign(item, { text: c.to || item.text, pending: c.state });
+    else Object.assign(item, { done: c.action === "check", pending: c.state });
+  }
+  return items;
+}
+
 /** Fehler, den die Oberfläche als eigenen Zustand zeigt (offline, Anmeldung nötig, schon vorhanden). */
 export class StoreError extends Error {
   constructor(name, message) {
@@ -311,11 +336,39 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
         same = (y, w, t) => y === task.year && w === scope && t === task.text;
       if (
         view.notes.some((n) => same(n.year, n.who, n.text)) ||
-        (view.overview?.tax || []).some((r) => (r.tasks || []).some((t) => same(r.year, r.who || "Gesamtakte", t)))
+        (view.overview?.tax || []).some((r) =>
+          noteItems(r, view.noteChanges).some((i) => same(r.year, r.who || "Gesamtakte", i.text))
+        )
       )
         throw new Error("Diesen Prüfpunkt gibt es schon.");
       await push({ type: "task", id: newId(device), year: task.year, who: scope, text: task.text });
       return task;
+    },
+    /**
+     * Ändert einen Steuer-Merkpunkt vom PC (Philipp, 14.12.2026): action "check", "uncheck", "remove" oder "edit"
+     * (to: neuer Text, geprüft wie ein neuer Merkpunkt). Der PC prüft beim Übernehmen noch einmal (handy-exchange.mjs);
+     * feste Punkte der App lassen sich nur abhaken.
+     */
+    async changeNote({ year, who, text, action, to }) {
+      const { device } = await secrets(),
+        scope = clean(who, 40) || "Gesamtakte",
+        y = String(year ?? ""),
+        view = await engine.view(),
+        row = (view.overview?.tax || []).find((r) => r.year === y && (r.who || "Gesamtakte") === scope),
+        items = row ? noteItems(row, view.noteChanges) : [],
+        item = items.find((i) => i.text === text);
+      if (!item) throw new Error("Diesen Prüfpunkt gibt es nicht mehr.");
+      if (!["check", "uncheck", "remove", "edit"].includes(action)) throw new Error("Unbekannte Änderung.");
+      if ((action === "remove" || action === "edit") && !item.own)
+        throw new Error("Diesen Punkt setzt die App selbst. Er lässt sich nur abhaken.");
+      const entry = { type: "taskchange", id: newId(device), year: y, who: scope, text, action };
+      if (action === "edit") {
+        const task = checkTaskText(y, to);
+        if (task.text === text) return;
+        if (items.some((i) => i.text === task.text)) throw new Error("Diesen Prüfpunkt gibt es schon.");
+        entry.to = task.text;
+      }
+      await push(entry);
     },
     /**
      * Merkt eine Zielplan-Änderung vor: neue Ziele je Baustein (Eingaben wie „12,5“) und ein optionaler Grund.
@@ -545,6 +598,24 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
             by: e.by,
             state
           }));
+      // Abhaken, Ändern, Entfernen, die der PC noch nicht übernommen hat; die Anzeige zeigt sie schon so an.
+      const changesOf = (entries, state) =>
+        entries
+          .filter(
+            (e) =>
+              e?.type === "taskchange" &&
+              typeof e.year === "string" &&
+              typeof e.text === "string" &&
+              ["check", "uncheck", "remove", "edit"].includes(e.action)
+          )
+          .map((e) => ({
+            year: e.year,
+            who: typeof e.who === "string" && e.who ? e.who : "Gesamtakte",
+            text: e.text,
+            action: e.action,
+            to: typeof e.to === "string" ? e.to : "",
+            state
+          }));
       // Zielplan-Änderungen, die der PC noch nicht übernommen (oder abgelehnt) hat.
       const plansOf = (entries, state) =>
         entries
@@ -559,6 +630,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       return {
         overview,
         notes: [...notesOf(list, "wartet"), ...notesOf(sentEntries, "gesendet")],
+        // Älteste zuerst, damit beim Anwenden die jüngste Änderung gilt.
+        noteChanges: [...changesOf(sentEntries, "gesendet"), ...changesOf(list, "wartet")],
         plans: [...plansOf(list, "wartet"), ...plansOf(sentEntries, "gesendet")],
         items: mergeItems(overview?.shopping || [], itemsOf(sentEntries), itemsOf(list)),
         cash: [

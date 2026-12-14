@@ -409,6 +409,64 @@ main {
   margin: 0.3rem 0 0;
   padding-left: 1.2rem;
 }
+/* Prüfpunkte mit Haken wie die Einkaufsliste; eigene mit Ändern und Entfernen (14.12.2026) */
+.tax-row ul.tax-tasks {
+  padding-left: 0;
+  list-style: none;
+}
+.tax-task {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-top: 1px solid var(--rule);
+}
+.tax-task:first-child {
+  border-top: 0;
+}
+.tax-task label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 48px;
+  margin: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.tax-task input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.tax-task.done span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.tax-task small {
+  font-size: 0.8rem;
+}
+.tax-task .remove {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font-size: 1.25rem;
+  color: var(--muted);
+}
+.note-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0;
+}
+.note-edit input {
+  flex: 1 1 100%;
+}
+.tax-row .note-pending {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
 .tax-row .note-pending small {
   margin-left: 0.4rem;
   font-size: 0.85rem;

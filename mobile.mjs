@@ -15,7 +15,7 @@ import { tag, action } from "./dom.mjs";
 import { euros, MAX_TASK } from "./assistant.mjs";
 import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
-import { phoneEngine, photoTarget } from "./handy-phone.mjs";
+import { noteItems, phoneEngine, photoTarget } from "./handy-phone.mjs";
 import { lockDue, lockEngine } from "./handy-lock.mjs";
 import { DriveStore, accountEmail, authUrl, openToken, readAuthAnswer, renewDue, sealToken } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
@@ -324,11 +324,81 @@ const drafts = new Map();
 let noteProblem = { key: "", text: "" },
   taxShown = "";
 
+let editingNote = ""; // Schlüssel des Punkts, dessen Text gerade geändert wird
+
+/** Ändert einen Merkpunkt und gleicht kurz danach ab; Fehler stehen unter der Zeile des Jahres. */
+async function changeNote(key, change) {
+  try {
+    await engine.changeNote(change);
+    noteProblem = { key: "", text: "" };
+  } catch (error) {
+    noteProblem = { key, text: error.message };
+  }
+  await draw();
+  clearTimeout(soon);
+  soon = setTimeout(sync, 800);
+}
+
+/** Eine Zeile der Steuer-Erinnerungen: Haken, Text, bei eigenen Punkten Ändern und Entfernen. */
+function taskLine(year, who, key, item) {
+  const line = tag("li", null, "tax-task" + (item.done ? " done" : "")),
+    id = key + "|" + item.text;
+  if (editingNote === id) {
+    const form = tag("form", null, "note-edit"),
+      input = tag("input"),
+      save = tag("button", "Speichern"),
+      cancel = tag("button", "Abbrechen");
+    input.value = item.text;
+    input.maxLength = MAX_TASK;
+    input.setAttribute("aria-label", "Prüfpunkt ändern");
+    save.type = "submit";
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.onclick = async () => {
+      editingNote = "";
+      taxShown = "";
+      await draw();
+    };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      editingNote = "";
+      await changeNote(key, { year, who, text: item.text, action: "edit", to: input.value });
+    };
+    form.append(input, save, cancel);
+    line.append(form);
+    setTimeout(() => input.focus(), 0);
+    return line;
+  }
+  const label = tag("label"),
+    box = tag("input");
+  box.type = "checkbox";
+  box.checked = item.done;
+  box.onchange = () => changeNote(key, { year, who, text: item.text, action: box.checked ? "check" : "uncheck" });
+  label.append(box, tag("span", item.text));
+  line.append(label);
+  if (item.pending) line.append(tag("small", item.pending, "state-wait"));
+  if (item.own) {
+    const edit = action("✎", async () => {
+        editingNote = id;
+        taxShown = "";
+        await draw();
+      }),
+      remove = action("×", () => {
+        if (confirm(`„${item.text}“ entfernen?`)) changeNote(key, { year, who, text: item.text, action: "remove" });
+      });
+    edit.className = remove.className = "remove";
+    edit.setAttribute("aria-label", "„" + item.text + "“ ändern");
+    remove.setAttribute("aria-label", "„" + item.text + "“ entfernen");
+    line.append(edit, remove);
+  }
+  return line;
+}
+
 /** Steuer-Erinnerungen je Jahr und Ansicht, darunter Merkpunkte vom Handy und ein Feld „Merkpunkt hinzufügen“. */
 function drawTax(o) {
   const notes = view?.notes || [];
   // Nur neu zeichnen, wenn sich etwas geändert hat: sonst verlöre ein Feld beim Tippen den Fokus.
-  const shown = JSON.stringify([o.tax || [], notes, noteProblem]);
+  const shown = JSON.stringify([o.tax || [], notes, view?.noteChanges || [], noteProblem, editingNote]);
   if (shown === taxShown) return;
   taxShown = shown;
   el("tax-rows").replaceChildren(
@@ -340,8 +410,9 @@ function drawTax(o) {
         tag("b", "Steuer " + r.year + (who !== "Gesamtakte" ? " · " + who : "")),
         tag("span", r.status + (r.deadline ? " · Frist " + shortDate(r.deadline) + r.deadline.slice(0, 4) : ""))
       );
-      const tasks = tag("ul");
-      tasks.append(...(Array.isArray(r.tasks) ? r.tasks : []).map((t) => tag("li", t)));
+      // Je Punkt ein Haken; eigene Punkte lassen sich ändern (✎) und entfernen (×) (Philipp, 14.12.2026).
+      const tasks = tag("ul", null, "tax-tasks");
+      tasks.append(...noteItems(r, view?.noteChanges || []).map((item) => taskLine(r.year, who, key, item)));
       for (const n of notes.filter((n) => n.year === r.year && n.who === who)) {
         const line = tag("li", null, "note-pending");
         line.append(
