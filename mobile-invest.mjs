@@ -29,6 +29,7 @@ import {
   investViewsOf,
   percentInput,
   planChange,
+  scoreFits,
   seriesChange
 } from "./handy-invest-view.mjs";
 import { FULL, percentText } from "./target-plan.mjs";
@@ -48,7 +49,8 @@ const INFO = {
     "kaufen, behalten oder verkaufen. Einen neuen Lauf startest du am PC (Investment › Watchlist).",
   watch:
     "Dein eigener Score 0 bis 10: Gewinnstetigkeit bis 4, Wachstum bis 3, KGV bis 3. Höchster Score zuerst. Er ordnet " +
-    "nur nach deinen Kriterien und ist keine Kauf- oder Verkaufsempfehlung. Pflegen kannst du ihn am PC.",
+    "nur nach deinen Kriterien und ist keine Kauf- oder Verkaufsempfehlung. Er gilt nur für Aktien, nicht für ETF, " +
+    "Anleihe & Co. Pflegen kannst du ihn am PC.",
   plan:
     "Dein Zielplan für Beta gegen den Ist-Stand. Der Balken ist der Ist-Anteil, der Strich dein Ziel. „fehlt“ und " +
     "„über Ziel“ sind reine Rechnung mit deinem Plan, keine Empfehlung. Neue Ziele gehen beim nächsten Abgleich an " +
@@ -165,6 +167,7 @@ export function mountInvest(el, { engine, changed }) {
     segment = "depot",
     depot = "",
     filter = "Alle",
+    kindFilter = "Alle", // Anlageklasse in der Watchlist
     editing = null, // {inputs, reason, error} während „Ziele ändern“
     shown = {}; // je Reiter der zuletzt gezeichnete Stand: nur bei Änderung neu zeichnen (Aufgeklapptes bleibt offen)
 
@@ -430,7 +433,9 @@ export function mountInvest(el, { engine, changed }) {
     const items = views?.watchlist || [];
     const statuses = Object.keys(STATUS).filter((s) => items.some((w) => w.status === s));
     if (filter !== "Alle" && !statuses.includes(filter)) filter = "Alle";
-    paint("watch", [items, filter], () => {
+    const kinds = KINDS.filter((k) => items.some((w) => w.kind === k));
+    if (kindFilter !== "Alle" && !kinds.includes(kindFilter)) kindFilter = "Alle";
+    paint("watch", [items, filter, kindFilter], () => {
       const box = tag("article", null, "card watch-card");
       box.append(...head("Watchlist", INFO.watch, "info-watch"));
       if (!views) return [tag("p", "Die Watchlist kommt mit der nächsten Übersicht vom PC.", "muted")];
@@ -456,14 +461,35 @@ export function mountInvest(el, { engine, changed }) {
         }
         box.append(chips);
       }
+      // Anlageklasse wie am PC (Philipp, 14.12.2026), nur wenn es mehr als eine gibt.
+      if (kinds.length > 1) {
+        const chips = tag("div", null, "chips");
+        chips.setAttribute("role", "group");
+        chips.setAttribute("aria-label", "Nach Anlageklasse filtern");
+        for (const code of ["Alle", ...kinds]) {
+          const n = code === "Alle" ? items.length : items.filter((w) => w.kind === code).length,
+            chip = action(`${code} (${n})`, () => {
+              kindFilter = code;
+              drawWatch(views);
+            });
+          chip.className = "chip";
+          chip.setAttribute("aria-pressed", String(code === kindFilter));
+          chips.append(chip);
+        }
+        box.append(chips);
+      }
       const rows = tag("ul", null, "rows watch-rows");
-      for (const w of items.filter((x) => filter === "Alle" || x.status === filter)) {
+      for (const w of items.filter(
+        (x) => (filter === "Alle" || x.status === filter) && (kindFilter === "Alle" || x.kind === kindFilter)
+      )) {
         const li = tag("li", null, "watch-row"),
           details = tag("details"),
           summary = tag("summary"),
-          title = tag("span", null, "watch-title");
+          title = tag("span", null, "watch-title"),
+          fits = scoreFits(w);
         title.append(
           tag("b", w.name),
+          ...securityTags({ kind: w.kind }), // dieselbe Marke wie bei den Positionen
           tag(
             "small",
             [STATUS[w.status], w.held ? "im Depot " + w.held : w.depot && "für Depot " + w.depot, w.area]
@@ -471,15 +497,22 @@ export function mountInvest(el, { engine, changed }) {
               .join(" · ")
           )
         );
-        const score = tag("span", null, "watch-score");
-        score.append(tag("b", w.score === null ? "–/10" : w.score + "/10"), scoreBar(w.score));
-        score.setAttribute("aria-label", w.score === null ? "Score offen" : `Score ${w.score} von 10`);
+        // Bei ETF, Anleihe & Co. passt der Score nicht: kurzer, gedämpfter Satz statt Balken und Teilen.
+        const score = fits
+          ? tag("span", null, "watch-score")
+          : tag("span", `Score passt nicht für ${w.kind}`, "watch-noscore muted");
+        if (fits) {
+          score.append(tag("b", w.score === null ? "–/10" : w.score + "/10"), scoreBar(w.score));
+          score.setAttribute("aria-label", w.score === null ? "Score offen" : `Score ${w.score} von 10`);
+        }
         summary.append(title, score);
         details.append(summary);
-        const parts = tag("ul", null, "score-parts");
-        for (const [part, { label, max }] of Object.entries(PARTS))
-          parts.append(tag("li", `${label} ${w.parts[part] === null ? "–" : w.parts[part]}/${max}`)); // wie am PC
-        details.append(parts);
+        if (fits) {
+          const parts = tag("ul", null, "score-parts");
+          for (const [part, { label, max }] of Object.entries(PARTS))
+            parts.append(tag("li", `${label} ${w.parts[part] === null ? "–" : w.parts[part]}/${max}`)); // wie am PC
+          details.append(parts);
+        }
         const figures = [
           w.pe !== null && "KGV " + w.pe.toLocaleString("de-DE", { maximumFractionDigits: 1 }),
           w.distance !== null && "52-Wochen-Hoch " + signedPercent(w.distance),
@@ -686,6 +719,7 @@ export function mountInvest(el, { engine, changed }) {
       editing = null;
       depot = "";
       filter = "Alle";
+      kindFilter = "Alle";
       shown = {};
       for (const code of Object.keys(SEGMENTS)) el("invest-" + code).replaceChildren();
     }

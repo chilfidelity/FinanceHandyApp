@@ -1527,6 +1527,13 @@ button.wide {
   gap: 0.2rem;
   flex: none;
 }
+/* ETF, Anleihe & Co.: statt Score ein kurzer, gedämpfter Satz rechts. */
+.watch-noscore {
+  flex: none;
+  max-width: 8rem;
+  text-align: right;
+  font-size: 0.85rem;
+}
 .score-bar {
   display: flex;
   gap: 2px;

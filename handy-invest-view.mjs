@@ -10,6 +10,10 @@
  * Der Watchlist-Score ist Philipps eigene Einordnung, der Zielplan seine eigene Planung: keine Empfehlung.
  */
 import { FULL, MAX_BLOCKS, checkPlan, parsePercent, percentText } from "./target-plan.mjs";
+import { KINDS } from "./security-names.mjs";
+
+/** @brief Passt der Score zu diesem Kandidaten (wie scoreApplies in watchlist.mjs)? Ohne bekannte Klasse: ja. */
+export const scoreFits = (w) => !w.kind || w.kind === "Aktie";
 
 /** Stufen des Markt-Agenten in Worten (wie market.mjs LEVELS). Die Farbe steht nie allein. */
 export const LEVELS = {
@@ -125,6 +129,8 @@ function watchOf(raw) {
         area: text(w.area, 60),
         depot: text(w.depot, 10),
         status: Object.hasOwn(STATUS, w.status) ? w.status : "beobachten",
+        // Anlageklasse ab dem 14.12.2026; ältere Übersichten ohne sie zeigen den Score wie bisher.
+        kind: KINDS.includes(w.kind) && w.kind !== "Bargeld" ? w.kind : null,
         score,
         parts,
         pe: num(w.pe),
