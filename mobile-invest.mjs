@@ -32,6 +32,7 @@ import {
   seriesChange
 } from "./handy-invest-view.mjs";
 import { FULL, percentText } from "./target-plan.mjs";
+import { dateTimeText, monthText as sharedMonth, isoInText } from "./display-names.mjs";
 
 /** Unterreiter: Kennung und Beschriftung. */
 export const SEGMENTS = { depot: "Depot", market: "Markt", watch: "Watchlist", plan: "Zielplan" };
@@ -63,18 +64,9 @@ const dayText = (date, short = false) =>
   /^\d{4}-\d\d-\d\d/.test(date || "")
     ? `${date.slice(8, 10)}.${date.slice(5, 7)}.` + (short ? "" : date.slice(0, 4))
     : "";
-const stampText = (iso) => {
-  const when = new Date(iso);
-  return Number.isNaN(when.getTime())
-    ? ""
-    : when.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-};
-const monthText = (value) => {
-  const [y, m] = String(value || "")
-    .split("-")
-    .map(Number);
-  return y && m ? new Date(y, m - 1, 1).toLocaleDateString("de-DE", { month: "short", year: "numeric" }) : "";
-};
+// Zeitpunkte, Monate und Daten in Quellen wie am PC (display-names.mjs): TT.MM.JJJJ, HH:MM und „Jan 2026“.
+const stampText = dateTimeText;
+const monthText = (value) => (/^\d{4}-\d\d/.test(String(value || "")) ? sharedMonth(value) : "");
 
 /** Kopfzeile einer Karte mit „i“-Knopf; der Text klappt darunter auf. */
 function head(title, info, id) {
@@ -415,7 +407,7 @@ export function mountInvest(el, { engine, changed }) {
         else details.append(tag("p", "nicht mehr im Bestand", "muted"));
         if (p.sources.length) {
           const sources = tag("ul", null, "sources");
-          sources.append(...p.sources.map((s) => tag("li", s)));
+          sources.append(...p.sources.map((s) => tag("li", isoInText(s))));
           details.append(tag("p", p.sources.length === 1 ? "Quelle:" : "Quellen:", "muted"), sources);
         }
         li.append(details);
@@ -486,7 +478,7 @@ export function mountInvest(el, { engine, changed }) {
         details.append(summary);
         const parts = tag("ul", null, "score-parts");
         for (const [part, { label, max }] of Object.entries(PARTS))
-          parts.append(tag("li", `${label} ${w.parts[part] === null ? "offen" : w.parts[part]}/${max}`));
+          parts.append(tag("li", `${label} ${w.parts[part] === null ? "–" : w.parts[part]}/${max}`)); // wie am PC
         details.append(parts);
         const figures = [
           w.pe !== null && "KGV " + w.pe.toLocaleString("de-DE", { maximumFractionDigits: 1 }),

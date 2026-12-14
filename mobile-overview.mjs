@@ -140,7 +140,8 @@ export function mountOverview(el, { openInvest }) {
 
   /**
    * Ein Balken: Ist gegen Plan auf einen Blick (Philipp, 05.12.2026: Grafik statt Satz, Zahlen dürfen dabeistehen).
-   * today: Anteil des Monats, der schon vorbei ist (senkrechter Strich), nur im laufenden Monat.
+   * today: Anteil des Monats, der schon vorbei ist, nur im laufenden Monat. Gepunkteter Strich (am PC heißt ein
+   * durchgezogener Strich „Plan“), an den großen Balken mit dem Wort „heute“ darunter (Review 14.12.2026).
    */
   function meter({ name, actual, plan, income = false, today = null, big = false }) {
     const row = tag("li", null, "bar-row" + (big ? " meter" : "")),
@@ -155,13 +156,22 @@ export function mountOverview(el, { openInvest }) {
     fill.style.width = Math.min(100, plan ? (100 * (actual || 0)) / plan : actual ? 100 : 0) + "%";
     fill.className = over ? "over" : income ? "in" : "";
     track.append(fill);
+    row.append(head, track);
     if (today !== null && plan) {
-      const mark = tag("span", null, "today");
-      mark.style.left = Math.round(today * 100) + "%";
+      const mark = tag("span", null, "today"),
+        at = Math.round(today * 100) + "%";
+      mark.style.left = at;
       mark.title = "heute";
       track.append(mark);
+      if (big) {
+        const scale = tag("div", null, "today-scale"),
+          label = tag("span", "heute");
+        label.style.left = Math.round(Math.min(0.94, Math.max(0.06, today)) * 100) + "%"; // bleibt im Kasten
+        scale.setAttribute("aria-hidden", "true"); // nur fürs Auge; Ist und Plan stehen als Zahl darüber
+        scale.append(label);
+        row.append(scale);
+      }
     }
-    row.append(head, track);
     // Der große Ausgaben-Balken braucht keinen kleinen Rest: der steht schon groß darüber.
     if (big && !income) return row;
     const rest = plan ? plan - (actual || 0) : null;

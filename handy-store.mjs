@@ -219,18 +219,29 @@ export function authUrl({ clientId, redirect, scope, state, silent = false, choo
   return AUTH_URL + "?" + params;
 }
 
-/** @brief Verständlicher Hinweis zu einem Fehler aus der Google-Antwort, mit Fehlercode. */
+/**
+ * @brief Verständlicher Hinweis zu einem Fehler aus der Google-Antwort. Bekannte Codes nur als deutscher Satz;
+ * nur ein unbekannter Code steht zum Nachfragen klein dahinter (Review 14.12.2026: keine Rohcodes).
+ */
 export function authErrorText(code, silent) {
-  const shown = /^[a-z_]{1,40}$/.test(code || "") ? code : "unbekannt",
+  const shown = /^[a-z_]{1,40}$/.test(code || "") ? code : "",
     tap = "Einmal auf „Bei Google anmelden“ tippen";
   if (!silent && shown === "access_denied") return "Die Anmeldung bei Google wurde abgebrochen.";
   const texts = {
     interaction_required: `Google wollte eine Bestätigung. ${tap}.`,
     consent_required: `Google wollte die Freigabe für Drive noch einmal bestätigt haben. ${tap} und „Zulassen“ wählen.`,
     login_required: `Auf diesem Handy ist das Google-Konto gerade nicht angemeldet. ${tap}.`,
-    account_selection_required: `Auf diesem Handy sind mehrere Google-Konten angemeldet. ${tap} und das richtige wählen.`
+    account_selection_required: `Auf diesem Handy sind mehrere Google-Konten angemeldet. ${tap} und das richtige wählen.`,
+    access_denied: `Google hat die Freigabe nicht erteilt. ${tap} und „Zulassen“ wählen.`,
+    server_error: "Google hatte gerade eine Störung. Später noch einmal auf „Bei Google anmelden“ tippen.",
+    temporarily_unavailable: "Google ist gerade nicht erreichbar. Später noch einmal auf „Bei Google anmelden“ tippen.",
+    invalid_scope: "Google kennt die angefragte Drive-Freigabe nicht. Die Handy-App bitte neu laden.",
+    unauthorized_client: "Google lässt diese Handy-App gerade nicht zu. Am PC die Einrichtung prüfen.",
+    invalid_client: "Google lässt diese Handy-App gerade nicht zu. Am PC die Einrichtung prüfen.",
+    invalid_request: `Die Anmeldung war unvollständig. ${tap}.`
   };
-  return (texts[shown] || `Google hat die Anmeldung abgelehnt. ${tap}.`) + ` (Fehler: ${shown})`;
+  if (texts[shown]) return texts[shown];
+  return `Google hat die Anmeldung abgelehnt. ${tap}.` + (shown ? ` (Code von Google: ${shown})` : "");
 }
 
 /**

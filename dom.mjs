@@ -47,9 +47,12 @@ export function card(label, value, detail) {
   return node;
 }
 
-/** @brief Zeile mit Balken. Wert und Anteil stehen immer auch als Text da. */
+/** @brief Farbe einer Reihe: Krypto immer in der Bereichsfarbe (tone-crypto), sonst Farbe Nummer i. */
+export const toneOf = (name, i) => (/^krypto/i.test(String(name ?? "")) ? "crypto" : i % 6);
+
+/** @brief Zeile mit Balken. Wert und Anteil stehen immer auch als Text da. accent: Nummer oder "crypto". */
 export function chartRow(name, value, ratio, detail, accent = 0) {
-  const row = tag("div", null, "allocation-row tone-" + (accent % 6)),
+  const row = tag("div", null, "allocation-row tone-" + (typeof accent === "number" ? accent % 6 : accent)),
     title = tag("div");
   title.append(tag("b", name), tag("strong", value));
   const track = tag("div", null, "allocation-track"),
