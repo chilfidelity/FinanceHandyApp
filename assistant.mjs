@@ -315,6 +315,9 @@ export function blankWork() {
     handy: {},
     // Fallakte Nachlass (estate.mjs): Erbfälle mit Eckdaten, Posten und Aufgaben; zählt nie im Vermögen
     estates: [],
+    // Familienplaner (family-plan.mjs): Phasen je Person und Monat, Gehalt, Erhöhungen, Szenario weiteres Kind und
+    // bestätigte Regeländerungen. Getrennt von family (Steuerfälle, Kinder).
+    familyPlan: {},
     status: {},
     deadlines: {},
     allowances: {},

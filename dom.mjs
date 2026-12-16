@@ -47,12 +47,64 @@ export function card(label, value, detail) {
   return node;
 }
 
-/** @brief Farbe einer Reihe: Krypto immer in der Bereichsfarbe (tone-crypto), sonst Farbe Nummer i. */
-export const toneOf = (name, i) => (/^krypto/i.test(String(name ?? "")) ? "crypto" : i % 6);
+// Depots mit fester Farbe wie im Vermögensverlauf (wealth-chart.mjs, Klassen wh-* in style.css).
+const FIXED_TONES = { Beta: "wh-beta", Alpha: "wh-alpha", IB: "wh-ib" };
 
-/** @brief Zeile mit Balken. Wert und Anteil stehen immer auch als Text da. accent: Nummer oder "crypto". */
+/** @brief „smooth“, außer das Gerät wünscht weniger Bewegung (prefers-reduced-motion). */
+export const scrollBehavior = () =>
+  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
+
+/**
+ * @brief Macht eine ganze Kachel zum Knopf: Maus, Enter und Leertaste (Philipp, 16.12.2026: „wenn ich hier auf ne
+ * kachel klicke will ich runter zu den buchungen springen“). Kein button-Element, weil die Kachel Blöcke enthält.
+ */
+export function jumpTile(tile, label, go) {
+  tile.className = (tile.className ? tile.className + " " : "") + "jump-tile";
+  tile.tabIndex = 0;
+  tile.setAttribute("role", "button");
+  tile.setAttribute("aria-label", "Buchungen zu " + label + " anzeigen");
+  tile.title = "Zu den Buchungen von " + label + " springen";
+  tile.onclick = go;
+  tile.onkeydown = (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault(); // Leertaste soll nicht die Seite blättern
+    go();
+  };
+  return tile;
+}
+
+/**
+ * @brief Springt zu einem Element: klappt es auf (details), blättert hin, hebt es 1,5 s hervor und setzt den Fokus.
+ * @param focus Element, das den Fokus bekommt (z. B. Überschrift einer Gruppe), sonst das Ziel selbst
+ */
+export function revealTarget(target, focus = target, { block = "start", wait = setTimeout } = {}) {
+  if (target.tagName === "DETAILS") target.open = true;
+  target.scrollIntoView?.({ behavior: scrollBehavior(), block });
+  const base = String(target.className || "")
+    .replace(/\s*\bjump-flash\b/g, "")
+    .trim();
+  target.className = (base ? base + " " : "") + "jump-flash";
+  clearTimeout(target.jumpTimer);
+  target.jumpTimer = wait(() => {
+    target.className = base;
+  }, 1500);
+  focus?.focus?.({ preventScroll: true });
+}
+
+/**
+ * @brief Farbe einer Reihe: Krypto immer in der Bereichsfarbe (tone-crypto), die Depots Beta, Alpha und IB in ihrer
+ * festen Farbe, sonst Farbe Nummer i.
+ */
+export const toneOf = (name, i) =>
+  /^krypto/i.test(String(name ?? "")) ? "crypto" : FIXED_TONES[String(name ?? "")] || i % 6;
+
+/** @brief CSS-Klasse zu einer Farbe aus toneOf: Nummer, "crypto" oder eine feste Klasse wh-*. */
+export const toneClass = (accent) =>
+  typeof accent === "number" ? "tone-" + (accent % 6) : /^wh-/.test(accent) ? accent : "tone-" + accent;
+
+/** @brief Zeile mit Balken. Wert und Anteil stehen immer auch als Text da. accent: wie toneOf. */
 export function chartRow(name, value, ratio, detail, accent = 0) {
-  const row = tag("div", null, "allocation-row tone-" + (typeof accent === "number" ? accent % 6 : accent)),
+  const row = tag("div", null, "allocation-row " + toneClass(accent)),
     title = tag("div");
   title.append(tag("b", name), tag("strong", value));
   const track = tag("div", null, "allocation-track"),

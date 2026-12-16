@@ -99,6 +99,30 @@ const AREAS = [
     ]
   },
   {
+    area: "family", // Familienplaner (15.12.2026): vor Haushalt und vor „Bescheid“ (Elterngeldbescheid)
+    keys: [
+      "*elterngeld*",
+      "elternzeit*",
+      "*kindergeld*",
+      "*kita*",
+      "kindergarten*",
+      "partnerschaftsbonus*",
+      "familienplan*",
+      "mutterschutz*",
+      "eingewöhnung*",
+      "geschwisterbonus*",
+      "lebensmonat*",
+      "geburtstermin*",
+      "teilzeit*",
+      "zweites kind",
+      "zweiten kind*",
+      "weiteres kind",
+      "weiteren kind*",
+      "noch ein kind",
+      "schwanger*"
+    ]
+  },
+  {
     area: "household",
     keys: ["*haushalt*", "*budget*", "plan ist", "*preiserhöhung*", "teurer", "einspar*", "geld sparen"]
   },
@@ -182,7 +206,7 @@ const ISSUES = compile(ISSUE_KEYS);
 export function isIssueQuestion(question) {
   return matches(wordsOf(question), ISSUES);
 }
-/** @brief Fachbereich (taxopt, tax, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
+/** @brief Fachbereich (taxopt, tax, family, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
 export function classify(question) {
   const words = wordsOf(question);
   if (matches(words, INBOX)) return "evidence";
