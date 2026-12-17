@@ -625,6 +625,17 @@ input[type="checkbox"] {
   padding: 0.3rem 0.9rem;
   background: var(--paper);
 }
+.watch-filter {
+  align-items: center;
+}
+.watch-filter .chip-label {
+  flex-basis: 100%;
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+.watch-count {
+  margin: 0 0 0.4rem;
+}
 .shop-list {
   list-style: none;
   margin: 0.4rem 0 0;

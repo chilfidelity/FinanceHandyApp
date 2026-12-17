@@ -445,43 +445,62 @@ export function mountInvest(el, { engine, changed }) {
         );
         return [box];
       }
-      if (statuses.length > 1) {
-        const chips = tag("div", null, "chips");
-        chips.setAttribute("role", "group");
-        chips.setAttribute("aria-label", "Nach Status filtern");
-        for (const code of ["Alle", ...statuses]) {
-          const n = code === "Alle" ? items.length : items.filter((w) => w.status === code).length,
-            chip = action(`${code === "Alle" ? "Alle" : STATUS[code]} (${n})`, () => {
-              filter = code;
-              drawWatch(views);
-            });
+      const shownItems = items.filter(
+        (x) => (filter === "Alle" || x.status === filter) && (kindFilter === "Alle" || x.kind === kindFilter)
+      );
+      // Eine Filterleiste statt zwei Reihen mit je „Alle“ (Philipp, 17.12.2026): ein „Alle“ setzt beides zurück,
+      // darunter „Klasse“ (wie am PC, 14.12.2026) und „Status“; ein aktiver Chip lässt sich erneut antippen zum Lösen.
+      if (statuses.length > 1 || kinds.length > 1) {
+        const bar = tag("div", null, "chips watch-filter");
+        bar.setAttribute("role", "group");
+        bar.setAttribute("aria-label", "Watchlist filtern");
+        const chipFor = (text, pressed, run) => {
+          const chip = action(text, run);
           chip.className = "chip";
-          chip.setAttribute("aria-pressed", String(code === filter));
-          chips.append(chip);
-        }
-        box.append(chips);
-      }
-      // Anlageklasse wie am PC (Philipp, 14.12.2026), nur wenn es mehr als eine gibt.
-      if (kinds.length > 1) {
-        const chips = tag("div", null, "chips");
-        chips.setAttribute("role", "group");
-        chips.setAttribute("aria-label", "Nach Anlageklasse filtern");
-        for (const code of ["Alle", ...kinds]) {
-          const n = code === "Alle" ? items.length : items.filter((w) => w.kind === code).length,
-            chip = action(`${code} (${n})`, () => {
-              kindFilter = code;
-              drawWatch(views);
-            });
-          chip.className = "chip";
-          chip.setAttribute("aria-pressed", String(code === kindFilter));
-          chips.append(chip);
-        }
-        box.append(chips);
+          chip.setAttribute("aria-pressed", String(pressed));
+          return chip;
+        };
+        bar.append(
+          chipFor(`Alle (${items.length})`, filter === "Alle" && kindFilter === "Alle", () => {
+            filter = "Alle";
+            kindFilter = "Alle";
+            drawWatch(views);
+          })
+        );
+        const section = (label, codes, current, textOf, countOf, set) => {
+          if (codes.length < 2) return;
+          bar.append(tag("span", label, "chip-label muted"));
+          for (const code of codes)
+            bar.append(
+              chipFor(`${textOf(code)} (${countOf(code)})`, code === current, () => {
+                set(code === current ? "Alle" : code);
+                drawWatch(views);
+              })
+            );
+        };
+        section(
+          "Klasse",
+          kinds,
+          kindFilter,
+          (k) => k,
+          (k) => items.filter((w) => w.kind === k).length,
+          (v) => (kindFilter = v)
+        );
+        section(
+          "Status",
+          statuses,
+          filter,
+          (s) => STATUS[s],
+          (s) => items.filter((w) => w.status === s).length,
+          (v) => (filter = v)
+        );
+        box.append(bar);
+        const count = tag("p", `${shownItems.length} von ${items.length}`, "muted watch-count");
+        count.setAttribute("role", "status");
+        box.append(count);
       }
       const rows = tag("ul", null, "rows watch-rows");
-      for (const w of items.filter(
-        (x) => (filter === "Alle" || x.status === filter) && (kindFilter === "Alle" || x.kind === kindFilter)
-      )) {
+      for (const w of shownItems) {
         const li = tag("li", null, "watch-row"),
           details = tag("details"),
           summary = tag("summary"),
