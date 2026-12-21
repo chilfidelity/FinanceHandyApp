@@ -50,7 +50,18 @@ function terms(text) {
   }
   return result;
 }
-const years = (text) => text.match(/\b(?:19|20)\d{2}\b(?!\s*(?:[,.]\d{1,2})?\s*(?:€|eur(?:o)?\b))/gi) || [];
+const YEAR = /\b(?:19|20)\d{2}\b(?!\s*(?:[,.]\d{1,2})?\s*(?:€|eur(?:o)?\b))/gi;
+const years = (text) => text.match(YEAR) || [];
+/** „seit 2023“ oder „ab 2026“ gilt auch für spätere Jahre, „bis 2025“ auch für frühere. */
+function validFor(text, requested) {
+  const dates = years(text);
+  if (!requested.length || !dates.length) return true;
+  if (dates.some((y) => requested.includes(y))) return true;
+  const open = (pattern) => [...text.matchAll(pattern)].map((m) => Number(m[1]));
+  const from = open(/\b(?:seit|ab)\s+(?:dem\s+)?(?:jahr\s+)?((?:19|20)\d{2})\b/gi),
+    until = open(/\bbis\s+(?:einschließlich\s+)?(?:zum\s+)?(?:jahr\s+)?((?:19|20)\d{2})\b/gi);
+  return requested.some((y) => from.some((start) => Number(y) >= start) || until.some((end) => Number(y) <= end));
+}
 /** Aktuelle Frage vor kurzem Bezug und Rolle gewichten. Der letzte Bezug stammt nur vom Nutzer. */
 export function selectKnowledge(entries, question, agent = "", previous = "") {
   if (!entries?.length) return [];
@@ -66,8 +77,8 @@ export function selectKnowledge(entries, question, agent = "", previous = "") {
     const raw = typeof entry === "string" ? entry : entry?.text;
     const text = typeof raw === "string" ? raw.trim() : "";
     if (!text || text.length > 1200) continue;
+    if (!validFor(text, requested)) continue;
     const dates = years(text);
-    if (requested.length && dates.length && !dates.some((y) => requested.includes(y))) continue;
     const role = entry.agent;
     const local = Boolean(role && (role === agent || (agent === "taxopt" && role === "tax")));
     let score = 0;
