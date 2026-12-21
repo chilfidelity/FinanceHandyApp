@@ -158,31 +158,87 @@ function currentBeta(work, rows, sheet) {
 /** Bausteine ohne Wertpapierkennung, die Bargeld meinen (Reserve, Tagesgeld, Geldmarkt). */
 const CASH_WORDS = /tagesgeld|cash|reserve|geldmarkt|liquidit|bargeld/i;
 
+/** Depots, denen ein Konto zugewiesen werden kann (Einstellungen › Depot, Philipp 21.12.2026). */
+export const ACCOUNT_DEPOTS = ["Alpha", "Beta"];
+
+const labelOf = (work, account) => text((work.accountLabels || {})[account.iban]);
+const accountName = (work, account) =>
+  (labelOf(work, account) || text(account.bank) || "Konto") + " …" + account.iban.slice(-4);
+
 /**
- * @brief Das Tagesgeld zählt zum Depot Beta (Philipp, 21.12.2026). Gesucht wird genau ein Konto mit „Tagesgeld“ in
- * eigener Bezeichnung oder Bankname, sonst genau ein DKB-Konto der Art „Sparen“. Stand ist der jüngste von Hand
- * eingetragene oder beim Bankabruf gemerkte Kontostand (wie im Vermögen, ohne Originale neu zu lesen).
- * @return {iban, name, cents, date}, cents null ohne bekannten Stand; null ohne eindeutiges Konto
+ * Jüngster von Hand eingetragener oder beim Bankabruf gemerkter Kontostand (wie im Vermögen, ohne Originale neu zu
+ * lesen). Bei gleichem Tag gilt der von Hand eingetragene Stand, deshalb steht er hinten.
  */
-export function savingsAccount(work) {
-  const accounts = work.bankAccounts || [],
-    label = (a) => text((work.accountLabels || {})[a.iban]);
-  let found = accounts.filter((a) => /tagesgeld/i.test(label(a) + " " + text(a.bank)));
-  if (!found.length) found = accounts.filter((a) => /\bdkb\b/i.test(text(a.bank)) && a.role === "Sparen");
-  if (found.length !== 1 || typeof found[0].iban !== "string") return null;
-  const account = found[0],
-    name = (label(account) || text(account.bank) || "Tagesgeld") + " …" + account.iban.slice(-4);
-  // Bei gleichem Tag gilt wie im Vermögen der von Hand eingetragene Stand, deshalb steht er hinten.
+function accountBalance(work, iban) {
   const points = [
     ...(work.bankImports || [])
-      .filter((f) => f.account === account.iban && f.balance?.date && Number.isSafeInteger(f.balance.cents))
+      .filter((f) => f.account === iban && f.balance?.date && Number.isSafeInteger(f.balance.cents))
       .map((f) => ({ cents: f.balance.cents, date: f.balance.date })),
     ...(Array.isArray(work.wealth?.items) ? work.wealth.items : [])
-      .filter((i) => i.account === account.iban && Number.isSafeInteger(i.cents))
+      .filter((i) => i.account === iban && Number.isSafeInteger(i.cents))
       .map((i) => ({ cents: i.cents, date: text(i.asOf) }))
   ].sort((a, b) => a.date.localeCompare(b.date));
   const last = points.at(-1);
-  return { iban: account.iban, name, cents: last?.cents ?? null, date: last?.date ?? "" };
+  return { cents: last?.cents ?? null, date: last?.date ?? "" };
+}
+
+/**
+ * Vorbelegung, solange nichts zugewiesen wurde: genau ein Konto mit „Tagesgeld“ in eigener Bezeichnung oder Bankname,
+ * sonst genau ein DKB-Konto der Art „Sparen“ gehört zu Beta. Mehrere mögliche Konten: nichts raten.
+ */
+function guessedCash(work, accounts) {
+  let found = accounts.filter((a) => /tagesgeld/i.test(labelOf(work, a) + " " + text(a.bank)));
+  if (!found.length) found = accounts.filter((a) => /\bdkb\b/i.test(text(a.bank)) && a.role === "Sparen");
+  return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * @brief Alle Konten mit ihrem Depot. Gespeichert in work.depotAccounts ({IBAN: Depot}); ohne Zuweisung gilt die
+ * Vorbelegung (guessed: true), bis in den Einstellungen einmal etwas geändert wird.
+ * @return [{iban, name, depot: ""|Depot, guessed, cents, date}]
+ */
+export function depotAccounts(work) {
+  const accounts = (work.bankAccounts || []).filter((a) => typeof a?.iban === "string" && a.iban);
+  const saved = work.depotAccounts && typeof work.depotAccounts === "object" ? work.depotAccounts : null,
+    guess = saved ? null : guessedCash(work, accounts);
+  return accounts.map((a) => {
+    const depot = saved ? (ACCOUNT_DEPOTS.includes(saved[a.iban]) ? saved[a.iban] : "") : a === guess ? "Beta" : "";
+    return { iban: a.iban, name: accountName(work, a), depot, guessed: a === guess, ...accountBalance(work, a.iban) };
+  });
+}
+
+/**
+ * @brief Weist ein Konto einem Depot zu oder nimmt es heraus (depot ""). Die Vorbelegung wird dabei übernommen.
+ * @throws bei unbekanntem Konto oder Depot
+ */
+export function setDepotAccount(work, iban, depot) {
+  const list = depotAccounts(work);
+  if (!list.some((a) => a.iban === iban)) throw new Error("Dieses Konto gibt es in der Akte nicht.");
+  if (depot && !ACCOUNT_DEPOTS.includes(depot))
+    throw new Error("Konten lassen sich nur " + ACCOUNT_DEPOTS.join(" oder ") + " zuweisen.");
+  const next = Object.fromEntries(list.filter((a) => a.depot).map((a) => [a.iban, a.depot]));
+  if (depot) next[iban] = depot;
+  else delete next[iban];
+  work.depotAccounts = next;
+  return true;
+}
+
+/**
+ * @brief Bargeld eines Depots aus den zugewiesenen Konten (Philipp, 21.12.2026: das DKB-Tagesgeld gehört zu Beta).
+ * @return {name, cents, date, missing: [Kontoname], guessed} oder null ohne zugewiesenes Konto; cents ist die Summe
+ *   der bekannten Stände (null, wenn keiner bekannt ist), date der älteste davon
+ */
+export function depotCash(work, depot) {
+  const list = depotAccounts(work).filter((a) => a.depot === depot);
+  if (!list.length) return null;
+  const known = list.filter((a) => a.cents !== null);
+  return {
+    name: list.map((a) => a.name).join(", "),
+    cents: known.length ? known.reduce((sum, a) => sum + a.cents, 0) : null,
+    date: known.map((a) => a.date).sort()[0] || "",
+    missing: list.filter((a) => a.cents === null).map((a) => a.name),
+    guessed: list.every((a) => a.guessed)
+  };
 }
 
 /**
@@ -200,12 +256,14 @@ export function effectivePlan(work, draft = null) {
     byRef = new Map((sheet?.lines || []).map((l) => [l.ref, l])),
     rows = stored ?? sheet?.lines ?? [],
     current = currentBeta(work, rows, sheet),
-    cash = savingsAccount(work),
+    cash = depotCash(work, "Beta"),
     cashKnown = cash !== null && cash.cents !== null,
     cashRows = rows.filter(
       (b) => !text(b.isin) && !text(b.wkn) && CASH_WORDS.test([b.name, b.product, b.klass].map(text).join(" "))
     ),
-    cashRow = cashRows.length === 1 ? cashRows[0] : null;
+    reserveRows = cashRows.filter((b) => /cash|reserve/i.test(text(b.name))),
+    // Mehrere Bargeld-Bausteine: die „Cash-Reserve“ geht vor (Philipp: das Tagesgeld bildet die Euro-Cash-Reserve).
+    cashRow = cashRows.length === 1 ? cashRows[0] : reserveRows.length === 1 ? reserveRows[0] : null;
   const betaValue = (wkn) =>
     wkn
       ? (work.positions || []).filter((p) => p.portfolio === "Beta" && p.wkn === wkn).reduce((s, p) => s + p.value, 0)
@@ -280,7 +338,16 @@ export function effectivePlan(work, draft = null) {
     actualDate: current?.date || "",
     baseFrom: base === null ? "" : current ? "aktuell" : "mappe",
     // Tagesgeld für die Anzeige: Konto, Stand und Baustein (leer: ohne Baustein, zählt nur zur Basis).
-    cash: cash && { name: cash.name, cents: cash.cents, date: cash.date, block: cashKnown ? cashRow?.name || "" : "" },
+    // Mehrere Bargeld-Bausteine: welcher gemeint ist, bleibt offen (cashBlocks für den Hinweis).
+    cash: cash && {
+      name: cash.name,
+      cents: cash.cents,
+      date: cash.date,
+      block: cashKnown ? cashRow?.name || "" : "",
+      missing: cash.missing,
+      guessed: cash.guessed
+    },
+    cashBlocks: cashRows.map((b) => text(b.name)),
     sheetRemainder: Boolean(
       current &&
       rows.some(
