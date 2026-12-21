@@ -321,7 +321,17 @@ export function mountInvest(el, { engine, changed }) {
     tile.append(tag("small", name));
     if (!l) tile.append(tag("b", "noch keine Daten"));
     else {
-      tile.append(tag("b", l.trend ? l.trend + (l.trend === "Bullish" ? " ▲" : " ▼") : "Trend offen"));
+      tile.append(
+        tag(
+          "b",
+          l.reason ||
+            l.label ||
+            { Bullish: "Steigend ▲", Bearish: "Fallend ▼", Neutral: "Keine klare Richtung" }[l.trend] ||
+            "Trend offen"
+        )
+      );
+      if (l.quarter != null) tile.append(tag("span", "3 Monate " + signedPercent(l.quarter)));
+      if (l.previous != null) tile.append(tag("span", "Davor " + signedPercent(l.previous)));
       if (l.change !== null)
         tile.append(
           tag("span", signedPercent(l.change) + " zum Vormonat" + (l.month ? " (" + monthText(l.month) + ")" : ""))
@@ -336,6 +346,7 @@ export function mountInvest(el, { engine, changed }) {
       const lage = tag("article", null, "card market-card");
       lage.append(...head("Marktlage", INFO.market, "info-market"));
       const words = {
+        neutral: "Liquidität ohne klare Richtung",
         steigt: "Liquidität steigt",
         sinkt: "Liquidität sinkt",
         uneinheitlich: "Liquidität uneinheitlich"
@@ -351,6 +362,7 @@ export function mountInvest(el, { engine, changed }) {
           "lead"
         )
       );
+      if (market.ampel) lage.append(tag("p", market.ampel.stamp || "Mappe · Stand unbekannt", "muted"));
       const tiles = tag("div", null, "trend-tiles");
       tiles.append(
         trendTile("Globale Liquidität", market.liquidity.global),
@@ -574,7 +586,8 @@ export function mountInvest(el, { engine, changed }) {
         tag(
           "p",
           [
-            plan.base !== null && "Basis " + euros(plan.base),
+            plan.base !== null && "Soll-Basis " + euros(plan.base),
+            plan.actualDate && "Ist vom " + dayText(plan.actualDate),
             plan.source === "mappe"
               ? "aus der Arbeitsmappe"
               : "eigener Plan" + (plan.changedAt ? ", geändert " + dayText(plan.changedAt.slice(0, 10)) : "")
@@ -614,14 +627,16 @@ export function mountInvest(el, { engine, changed }) {
       const rows = tag("ul", null, "rows goal-rows");
       rows.append(...plan.blocks.map((b) => goalRow(b.name, b.share, b.target, b.actual, b.soll, scale, b.klass)));
       box.append(rows);
-      if (plan.classes.length > 1 && plan.base) {
+      if (plan.classes.length > 1 && plan.actualBase) {
         const more = tag("details", null, "positions"),
           classRows = tag("ul", null, "rows goal-rows"),
           classScale =
-            Math.max(0.05, ...plan.classes.map((c) => Math.max(c.actual / plan.base, c.target / FULL))) * 1.08;
+            Math.max(0.05, ...plan.classes.map((c) => Math.max(c.actual / plan.actualBase, c.target / FULL))) * 1.08;
         more.append(tag("summary", "Nach Klasse"));
         classRows.append(
-          ...plan.classes.map((c) => goalRow(c.name, c.actual / plan.base, c.target, c.actual, c.soll, classScale))
+          ...plan.classes.map((c) =>
+            goalRow(c.name, c.actual / plan.actualBase, c.target, c.actual, c.soll, classScale)
+          )
         );
         more.append(classRows);
         box.append(more);

@@ -8,7 +8,7 @@
  * Der Drive-Teil ist gegen die Dokumentation geschrieben und mit Attrappen getestet; am echten Handy zu prüfen
  * (docs/HANDY.md).
  */
-import { FOLDER, INBOX, OVERVIEW } from "./handy-sync.mjs";
+import { FOLDER, INBOX, OVERVIEW, parseName } from "./handy-sync.mjs";
 import { StoreError } from "./handy-phone.mjs";
 
 /** @brief Austauschordner im Speicher, für Tests und die Vorführung. offline = true simuliert fehlendes Netz. */
@@ -91,26 +91,41 @@ export class DriveStore {
     } while (page);
     return files;
   }
+  /** Ordner nur aus dem aktuellen Drive-Ergebnis wählen. Keine frei eingegebenen Kennungen. */
+  async roots() {
+    const roots = await this.query(`name='${FOLDER}' and mimeType='${FOLDER_TYPE}' and trashed=false`);
+    if (roots.some((r) => typeof r.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(r.id)))
+      throw new StoreError("DriveConflict", "Ordnerkennung unlesbar.");
+    return roots;
+  }
+  bind({ root = "", inbox = "" }, remember) {
+    this.ids.clear();
+    this.root = this.pinnedRoot = root;
+    this.inbox = inbox;
+    this.remember = remember;
+  }
   /** Der Ordner „Finanz-Handy“ (legt der PC an) und darin „eingang“ (legt bei Bedarf das Handy an). */
   async folders() {
-    if (!this.root) {
-      const found = await this.query(`name='${FOLDER}' and mimeType='${FOLDER_TYPE}' and trashed=false`);
-      if (!found.length)
-        throw new StoreError("NoFolder", `Der Ordner „${FOLDER}“ ist im Drive nicht zu sehen. Erst am PC abgleichen.`);
-      this.root = found[0].id; // der älteste, falls es mehrere gibt
-    }
-    if (!this.inbox) {
-      const found = await this.query(
-        `name='${INBOX}' and '${this.root}' in parents and mimeType='${FOLDER_TYPE}' and trashed=false`
-      );
-      this.inbox = found[0]?.id || "";
-    }
+    const unique = (found, previous) => {
+      if (found.length > 1 || (previous && found[0]?.id !== previous))
+        throw new StoreError("DriveConflict", "Austauschordner doppelt oder ausgetauscht.");
+      return found[0]?.id || "";
+    };
+    const roots = await this.roots();
+    if (!roots.length)
+      throw new StoreError("NoFolder", `Der Ordner „${FOLDER}“ ist im Drive nicht zu sehen. Erst am PC abgleichen.`);
+    this.root = unique(this.pinnedRoot ? roots.filter((f) => f.id === this.pinnedRoot) : roots, this.root);
+    const inboxes = await this.query(
+      `name='${INBOX}' and '${this.root}' in parents and mimeType='${FOLDER_TYPE}' and trashed=false`
+    );
+    this.inbox = unique(inboxes, this.inbox);
     return { root: this.root, inbox: this.inbox };
   }
   async list() {
-    const { root, inbox } = await this.folders(),
-      files = [];
     this.ids.clear();
+    const { root, inbox } = await this.folders(),
+      ids = new Map(),
+      files = [];
     for (const [parent, prefix] of [
       [root, ""],
       [inbox, INBOX + "/"]
@@ -118,11 +133,15 @@ export class DriveStore {
       if (!parent) continue;
       for (const f of await this.query(`'${parent}' in parents and mimeType!='${FOLDER_TYPE}' and trashed=false`)) {
         const name = prefix + f.name;
-        if (this.ids.has(name)) continue; // gleichnamige Kopie: die älteste zählt
-        this.ids.set(name, f.id);
+        if (ids.has(name)) {
+          if (parseName(name)) throw new StoreError("DriveConflict", "Austauschdatei doppelt.");
+          continue;
+        }
+        ids.set(name, f.id);
         files.push({ name, size: Number(f.size || 0), modified: f.modifiedTime || "" });
       }
     }
+    this.ids = ids;
     return files;
   }
   async read(name) {
@@ -146,6 +165,8 @@ export class DriveStore {
         });
         this.inbox = (await made.json()).id;
       }
+      if (!this.inbox) throw new StoreError("DriveConflict", "Keine Eingangskennung.");
+      await this.remember?.({ root: this.root, inbox: this.inbox });
       parent = this.inbox;
     }
     const meta = JSON.stringify({

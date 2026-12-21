@@ -224,6 +224,18 @@ export function noteItems(row, changes = []) {
   return items;
 }
 
+/** Auch eine korrekt entschlüsselte Datei kann eine unvollständige Übersicht enthalten. */
+function usableOverview(value) {
+  return (
+    value?.kind === "overview" &&
+    Number.isFinite(Date.parse(value.at)) &&
+    Number.isSafeInteger(value.wealth?.net) &&
+    Array.isArray(value.wealth.kinds) &&
+    value.wealth.kinds.every((row) => typeof row?.name === "string" && Number.isSafeInteger(row.cents)) &&
+    ["tax", "applied", "cash", "shopping", "categories"].every((key) => value[key] == null || Array.isArray(value[key]))
+  );
+}
+
 /** Fehler, den die Oberfläche als eigenen Zustand zeigt (offline, Anmeldung nötig, schon vorhanden). */
 export class StoreError extends Error {
   constructor(name, message) {
@@ -282,6 +294,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     });
   }
 
+  const bindingName = "drive-binding";
+  let syncingDrive = false;
   const engine = {
     /** Koppelt mit dem Code vom PC. by ist der Name der Person, die das Handy nutzt. */
     async pair(code, by) {
@@ -292,7 +306,7 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
         await kv.set("key", key);
         await kv.set("keyId", id);
         await kv.set("device", { id: newDeviceId(), by: String(by || "").slice(0, 40), n: 1, u: 1 });
-        for (const name of [QUEUE, CACHE, OVERVIEW, "uploads"]) await kv.del(name);
+        for (const name of [QUEUE, CACHE, OVERVIEW, "uploads", bindingName]) await kv.del(name);
         return id;
       } finally {
         raw.fill(0);
@@ -300,7 +314,7 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
     },
     /** Entkoppelt: Schlüssel und alle lokalen Daten weg. Auf dem Drive bleibt alles liegen. */
     async unpair() {
-      for (const name of ["key", "keyId", "device", QUEUE, CACHE, OVERVIEW, "uploads", "uploads-sent"])
+      for (const name of ["key", "keyId", "device", QUEUE, CACHE, OVERVIEW, "uploads", "uploads-sent", bindingName])
         await kv.del(name);
     },
     /** Gekoppelt? Mit Name und Gerätekennung. */
@@ -446,6 +460,39 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       );
       return file;
     },
+    /** Erst die Übersicht des gekoppelten PCs prüfen, dann das Ziel sichern und senden. */
+    async syncDrive(selectedRoot = "") {
+      if (syncingDrive) throw new StoreError("DriveConflict", "Abgleich läuft bereits.");
+      syncingDrive = true;
+      try {
+        const { device } = await secrets();
+        const checkDevice = async () => {
+          if ((await secrets()).device.id !== device.id) throw new StoreError("NotPaired", "Kopplung geändert.");
+        };
+        const remember = async (binding) => {
+          await checkDevice();
+          await saveSealed(bindingName, binding);
+        };
+        let binding = {};
+        if (selectedRoot) binding = { root: selectedRoot };
+        else {
+          const saved = await kv.get(bindingName);
+          if (saved !== undefined && saved !== null) {
+            binding = await loadSealed(bindingName, null);
+            if (!binding?.root || typeof binding.root !== "string" || typeof binding.inbox !== "string")
+              throw new StoreError("DriveConflict", "Ordnerbindung unlesbar.");
+          }
+        }
+        store.bind(binding, remember);
+        await engine.pull(true);
+        await checkDevice();
+        const target = { root: store.root, inbox: store.inbox };
+        if (binding.root !== target.root || binding.inbox !== target.inbox) await remember(target);
+        return await engine.flush();
+      } finally {
+        syncingDrive = false;
+      }
+    },
     /** Sendet Warteschlange und Belege. Wirft StoreError bei offline oder fehlender Anmeldung; nichts geht verloren. */
     async flush() {
       let sent = 0;
@@ -495,6 +542,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
             await store.create(upload.file, text);
           } catch (error) {
             if (error.name !== "Exists") throw error;
+            if ((await store.read(upload.file)) !== text)
+              throw new StoreError("DriveConflict", "Anderer Beleg unter demselben Namen.");
           }
         }
         await kv.del("upload:" + upload.file);
@@ -513,13 +562,22 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       return sent;
     },
     /** Holt Übersicht und noch nicht übernommene Journale aller Handys. */
-    async pull() {
+    async pull(requireOverview = false) {
       const { id } = await secrets(),
         files = await store.list(),
         names = files.map((f) => f.name);
+      if (requireOverview && !names.includes(OVERVIEW))
+        throw new StoreError("InvalidOverview", "Zuerst am PC abgleichen.");
       if (names.includes(OVERVIEW)) {
         const text = await store.read(OVERVIEW);
-        if (sealedKeyId(text) === id) await kv.set(OVERVIEW, text);
+        const current = await engine.overview();
+        if (sealedKeyId(text) !== id) throw new StoreError("InvalidOverview", "Kopplung prüfen.");
+        const { key } = await secrets();
+        const incoming = await openFile(key, OVERVIEW, text).catch(() => null);
+        const stamp = Date.parse(incoming?.at);
+        if (!usableOverview(incoming)) throw new StoreError("InvalidOverview", "Übersicht nicht lesbar.");
+        if (stamp < Date.parse(current?.at)) throw new StoreError("OldOverview", "Älterer Stand auf Drive.");
+        await kv.set(OVERVIEW, text);
       }
       const overview = await engine.overview(),
         applied = new Set(overview?.applied || []),
@@ -539,7 +597,8 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       if (!text) return null;
       const { key } = await secrets();
       try {
-        return await openFile(key, OVERVIEW, text);
+        const saved = await openFile(key, OVERVIEW, text);
+        return usableOverview(saved) ? saved : null;
       } catch {
         return null;
       }

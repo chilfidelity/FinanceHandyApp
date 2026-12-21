@@ -11,6 +11,8 @@
  * so nur einen Bruchteil.
  */
 
+import { redact, redactDeep } from "./redaction.mjs";
+
 export const API_URL = "https://api.anthropic.com/v1/messages";
 
 /** Modelle zur Wahl, Preise in US-Dollar je 1 Mio. Tokens (Stand 03.11.2026): Eingabe, aus dem Zwischenspeicher, Schreiben in den Zwischenspeicher, Antwort. */
@@ -86,7 +88,6 @@ const RULES = [
   "Kennzeichne Schätzungen und Allgemeinwissen; dein Wissen über die aktuelle Rechtslage kann veraltet sein.",
   "Ändern kannst du am Handy nichts; behaupte nie, etwas gespeichert oder geändert zu haben.",
   "Berechne keine Steuerlast und keine Erstattung; erklären, Werte nennen und Belege zuordnen ist erlaubt.",
-  "Die Steuererklärung 2025 geht über die Steuerberatung.",
   "Gib keine persönlichen Kauf- oder Verkaufsempfehlungen für Anlagen. Erklären und Auswerten ist erlaubt."
 ].join(" ");
 
@@ -99,24 +100,26 @@ export function packText(overview) {
   if (!knowledge?.akte) return "";
   const { wealth, investment, household, tax, month } = overview,
     rows = rowsOf(overview);
-  return JSON.stringify({
-    stand: overview.at || knowledge.at,
-    akte: knowledge.akte,
-    uebersicht: {
-      monat: month,
-      vermoegen: wealth,
-      investment,
-      plan_und_ist_dieser_monat: household,
-      steuer_erinnerungen: tax
-    },
-    umsaetze_info: {
-      spalten: knowledge.umsaetze?.spalten || "",
-      anzahl: rows.length,
-      von: rows.at(-1)?.slice(0, 10) || "",
-      bis: rows[0]?.slice(0, 10) || "",
-      kategorien: [...new Set(rows.map((row) => row.split(";")[3]).filter(Boolean))].sort()
-    }
-  });
+  return JSON.stringify(
+    redactDeep({
+      stand: overview.at || knowledge.at,
+      akte: knowledge.akte,
+      uebersicht: {
+        monat: month,
+        vermoegen: wealth,
+        investment,
+        plan_und_ist_dieser_monat: household,
+        steuer_erinnerungen: tax
+      },
+      umsaetze_info: {
+        spalten: knowledge.umsaetze?.spalten || "",
+        anzahl: rows.length,
+        von: rows.at(-1)?.slice(0, 10) || "",
+        bis: rows[0]?.slice(0, 10) || "",
+        kategorien: [...new Set(rows.map((row) => row.split(";")[3]).filter(Boolean))].sort()
+      }
+    })
+  );
 }
 
 /** @brief Umsatzzeilen des Auskunftsstands („Datum;Art;Euro;Kategorie;Person;Gegenpartei;Zweck“, jüngste zuerst). */
@@ -193,15 +196,25 @@ export function checkQuestion(question) {
 export function buildRequest({ pack, history = [], question, model = DEFAULT_MODEL }) {
   const messages = [];
   for (const turn of history.slice(-HISTORY)) {
-    messages.push({ role: "user", content: turn.question }, { role: "assistant", content: turn.answer });
+    messages.push(
+      { role: "user", content: redact(turn.question) },
+      { role: "assistant", content: redact(turn.answer) }
+    );
   }
-  messages.push({ role: "user", content: String(question).trim() });
+  const text = redact(String(question).trim());
+  const topic = /^(und|dann|was davon|wie sieht)/i.test(text) ? (history.at(-1)?.question || "") + " " + text : text;
+  const years = text.match(/\b(?:19|20)\d{2}\b/g) || topic.match(/\b(?:19|20)\d{2}\b/g) || [];
+  const note =
+    years.includes("2025") && /steuer|bescheid|abgabe/i.test(topic)
+      ? " Die Steuererklärung 2025 geht über die Steuerberatung."
+      : "";
+  messages.push({ role: "user", content: text });
   return {
     model: Object.hasOwn(MODELS, model) ? model : DEFAULT_MODEL,
     max_tokens: 8000,
     tools: TOOLS,
     system: [
-      { type: "text", text: RULES },
+      { type: "text", text: RULES + note },
       { type: "text", text: "Auskunftsstand:\n" + pack, cache_control: { type: "ephemeral" } }
     ],
     messages,
@@ -213,7 +226,7 @@ export function buildRequest({ pack, history = [], question, model = DEFAULT_MOD
 /** @brief Antworttext aus der API-Antwort; bei einer Ablehnung ein erklärender Satz. */
 export function answerText(response) {
   if (response?.stop_reason === "refusal")
-    return "Darauf antwortet Claude aus Sicherheitsgründen nicht. Formuliere die Frage bitte anders.";
+    return "Darauf antwortet die KI aus Sicherheitsgründen nicht. Formuliere die Frage bitte anders.";
   const text = (response?.content || [])
     .filter((block) => block.type === "text")
     .map((block) => block.text)
@@ -245,9 +258,9 @@ export function problemText(status, body = "") {
   if (status === 401) return "Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.";
   if (status === 403) return "Der API-Schlüssel darf dieses Modell nicht nutzen.";
   if (status === 400 && /credit|balance/i.test(body))
-    return "Das Guthaben bei Anthropic ist aufgebraucht. In der Anthropic Console aufladen.";
+    return "Das Guthaben für deine KI ist aufgebraucht. Unter Einstellungen › Assistent steht, wo du es aufladen kannst.";
   if (status === 429) return "Zu viele Anfragen kurz hintereinander. Gleich noch einmal.";
-  if (status === 529 || status >= 500) return "Claude ist gerade überlastet. Gleich noch einmal.";
+  if (status === 529 || status >= 500) return "Die KI ist gerade überlastet. Gleich noch einmal.";
   return `Die Anfrage ging nicht durch (Fehler ${status}).`;
 }
 
@@ -309,7 +322,7 @@ async function call(key, request, fetcher) {
       body: JSON.stringify(request)
     });
   } catch {
-    throw new Error("Kein Netz oder Claude nicht erreichbar. Später noch einmal.");
+    throw new Error("Kein Netz oder die KI ist nicht erreichbar. Später noch einmal.");
   }
   if (!response.ok) throw new Error(problemText(response.status, await response.text().catch(() => "")));
   return response.json();

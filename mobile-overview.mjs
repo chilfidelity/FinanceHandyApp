@@ -49,6 +49,7 @@ export function mountOverview(el, { openInvest }) {
     clearTimeout(timer);
     if (on) timer = setTimeout(() => reveal(false), SHOW_FOR);
     el("reveal").setAttribute("aria-pressed", String(on));
+    el("reveal").textContent = on ? "Verbergen" : "Beträge zeigen";
     if (overview) drawStart();
   }
   el("reveal").onclick = () => reveal(!revealed);
@@ -299,6 +300,7 @@ export function mountOverview(el, { openInvest }) {
       revealed = false;
       clearTimeout(timer);
       el("reveal").setAttribute("aria-pressed", "false");
+      el("reveal").textContent = "Beträge zeigen";
       for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
         el(id).replaceChildren();
       el("house-stale").textContent = "";

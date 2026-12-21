@@ -43,11 +43,14 @@ export function propose(name, text) {
             : "Sonstiges"
   };
 }
+/** @brief Dasselbe Jahr im Eingang und bei der endgültigen Übernahme zulassen. */
+export const validTaxYear = (year) => /^\d{4}$/.test(year) && Number(year) >= 1900;
+
 /** @brief Prüft eine Zuordnung, ohne etwas zu schreiben. Liefert den Buchungsbetrag in Cent. */
 export function checkDocument(d, scope) {
   if (!scopes.includes(scope)) throw new Error("Akte wählen.");
   if (!["Steuer", "Depot", "Haushalt", "Sonstiges"].includes(d.area)) throw new Error("Ziel wählen.");
-  if (d.area === "Steuer" && (!/^\d{4}$/.test(d.year) || Number(d.year) < 1900)) throw new Error("Steuerjahr prüfen.");
+  if (d.area === "Steuer" && !validTaxYear(d.year)) throw new Error("Steuerjahr prüfen.");
   if (d.area !== "Haushalt") return 0;
   const cents = Math.round(Number(String(d.amount).replace(",", ".")) * 100);
   if (

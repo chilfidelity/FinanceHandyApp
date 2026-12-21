@@ -63,8 +63,16 @@ function seriesOf(raw) {
 
 const level = (v) => (Object.hasOwn(LEVELS, v) ? v : "unklar");
 const line = (l) =>
-  l && typeof l === "object" && ["Bullish", "Bearish", ""].includes(l.trend ?? "")
-    ? { trend: l.trend || "", change: num(l.change), month: text(l.month, 7) }
+  l && typeof l === "object" && ["Bullish", "Bearish", "Neutral", ""].includes(l.trend ?? "")
+    ? {
+        trend: l.trend || "",
+        change: num(l.change),
+        quarter: num(l.quarter),
+        previous: num(l.previous),
+        reason: text(l.reason, 40),
+        label: text(l.label, 40),
+        month: text(l.month, 7)
+      }
     : null;
 
 function marketOf(raw) {
@@ -77,11 +85,12 @@ function marketOf(raw) {
             label: text(raw.ampel.label, 40) || "Markt-Ampel",
             value: num(raw.ampel.value),
             mood: text(raw.ampel.mood, 30),
+            stamp: text(raw.ampel.stamp, 100),
             counts: text(raw.ampel.counts, 60)
           }
         : null,
     liquidity: {
-      word: ["steigt", "sinkt", "uneinheitlich"].includes(raw.liquidity?.word) ? raw.liquidity.word : "",
+      word: ["steigt", "sinkt", "uneinheitlich", "neutral"].includes(raw.liquidity?.word) ? raw.liquidity.word : "",
       global: line(raw.liquidity?.global),
       m2: line(raw.liquidity?.m2)
     },
@@ -163,6 +172,8 @@ function planOf(raw) {
     sig: raw.sig,
     source: raw.source === "mappe" ? "mappe" : "eigen",
     base: cents(raw.base),
+    actualBase: cents(raw.actualBase) ?? cents(raw.base),
+    actualDate: text(raw.actualDate, 10),
     changedAt: text(raw.changedAt, 30),
     sheetDiffers: raw.sheetDiffers === true,
     unmapped: cents(raw.unmapped),

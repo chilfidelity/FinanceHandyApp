@@ -230,7 +230,8 @@ function applyTheme() {
   el("palette").value = palette;
 }
 
-const engine = phoneEngine({ store: new DriveStore({ getToken: token }), kv }),
+const drive = new DriveStore({ getToken: token }),
+  engine = phoneEngine({ store: drive, kv }),
   lock = lockEngine({ kv });
 let view = null,
   tab = "overview",
@@ -295,7 +296,7 @@ function syncText() {
   if (!view) return "";
   const waiting = view.waiting + view.uploads.length;
   if (problem === "Offline") return waiting ? `Offline · ${waiting} warten` : "Offline";
-  if (syncing) return "wird gesendet …";
+  if (syncing) return "Abgleich läuft …";
   if (waiting) return `${waiting} warten`;
   return view.overview
     ? "Stand vom PC: " +
@@ -639,8 +640,8 @@ async function drawAsk() {
   el("ask-state").textContent = !pack
     ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
     : !key
-      ? "Für Antworten unter Einstellungen › Assistent deinen Claude-API-Schlüssel eintragen (mit Anleitung)."
-      : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · ${MODELS[chosenModel()].name}`;
+      ? "Für Antworten unter Einstellungen › Assistent eine KI verbinden (mit Anleitung)."
+      : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · Antworten von deiner KI`;
   el("ask-send").disabled = asking || !pack || !key;
   el("ask-key-forget").hidden = !key;
   el("ask-clear").hidden = !chat;
@@ -690,7 +691,7 @@ function mountAsk() {
     if (problemText || asking) return;
     asking = true;
     el("ask-error").textContent = "";
-    el("ask-send").textContent = "Claude denkt nach …";
+    el("ask-send").textContent = "Die KI denkt nach …";
     await drawAsk();
     try {
       const model = chosenModel(),
@@ -759,6 +760,9 @@ function mountAsk() {
 }
 
 function wipe() {
+  el("drive-options").replaceChildren();
+  el("drive-note").textContent = "";
+  el("drive-choice").open = false;
   view = null;
   chats = null; // liegt verschlüsselt im Handy, nach dem Entsperren neu gelesen
   opened.clear();
@@ -817,6 +821,12 @@ async function draw() {
     Offline: "Kein Netz. Deine Einträge bleiben hier und werden gesendet, sobald du wieder online bist.",
     AuthNeeded: "Für den Abgleich mit Drive bitte bei Google anmelden: unten auf „Einstellungen“ tippen.",
     Forbidden: "Google erlaubt den Zugriff auf den Ordner „Finanz-Handy“ nicht. Ist er für dieses Konto freigegeben?",
+    DriveConflict:
+      "Abgleich gestoppt. Prüfe unter Einstellungen den Austauschordner und in Drive den Eingang sowie gleichnamige Dateien.",
+    OldOverview:
+      "Drive enthält eine ältere Übersicht. Der neuere Stand bleibt auf dem Handy. Bitte am PC erneut abgleichen.",
+    InvalidOverview:
+      "Übersicht nicht lesbar. Bitte Kopplung und Abgleich am PC prüfen. Der letzte lesbare Stand bleibt erhalten.",
     NoFolder:
       "Der Ordner „Finanz-Handy“ ist in deinem Drive nicht zu sehen. Am PC einmal abgleichen bzw. den Ordner freigeben.",
     Failed: "Google Drive antwortet gerade nicht wie erwartet. Später noch einmal."
@@ -832,22 +842,88 @@ function drawGoogle() {
   el("google-email").textContent = account;
   el("google-note").textContent = authNote;
   el("login").hidden = problem !== "AuthNeeded" && Boolean(token());
+  el("drive-choice").hidden = !token();
   el("google-switch").hidden = !account && stored(SIGNED) !== "1";
 }
 
-/** Senden und holen. Fehler werden zum sichtbaren Zustand, nichts geht verloren. */
-async function sync() {
-  if (syncing || !(await engine.status()).paired) return;
+/** Die Auswahl bleibt lokal. Erst nach Bestätigung darf der geprüfte Ordner Schreibziel werden. */
+async function findFolders() {
+  if (!unlocked || syncing) return;
+  const note = el("drive-note"),
+    options = el("drive-options");
+  options.replaceChildren();
+  note.textContent = "Suche in Google Drive …";
+  el("drive-search").disabled = true;
+  try {
+    const roots = await drive.roots();
+    if (!unlocked) return;
+    note.textContent = roots.length
+      ? "Abgleich am PC und Ordner vor der Auswahl prüfen."
+      : "Kein Ordner gefunden. Bitte Google-Konto prüfen.";
+    for (const root of roots) {
+      const row = document.createElement("p"),
+        link = document.createElement("a"),
+        button = document.createElement("button");
+      const date = new Date(root.modifiedTime);
+      const label = "Finanz-Handy · …" + root.id.slice(-8);
+      link.href = "https://drive.google.com/drive/folders/" + encodeURIComponent(root.id);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = label + " in Drive öffnen";
+      button.type = "button";
+      button.textContent = "Diesen Ordner prüfen und verwenden";
+      button.onclick = async () => {
+        if (syncing || !unlocked) return;
+        if (
+          !confirm(
+            label +
+              " als Ziel festlegen? Nach erfolgreicher Prüfung werden wartende Einträge und Belege dorthin gesendet. Bereits gesendete Dateien bleiben im bisherigen Ordner."
+          )
+        )
+          return;
+        note.textContent = "Prüfe die verschlüsselte Übersicht …";
+        await sync(root.id);
+        if (!unlocked) return;
+        note.textContent = problem
+          ? "Abgleich nicht abgeschlossen. Beachte den Hinweis oben."
+          : "Ordner bestätigt und abgeglichen.";
+        if (!problem) options.replaceChildren();
+      };
+      row.append(link, document.createElement("br"));
+      if (Number.isFinite(date.getTime()))
+        row.append("Ordner geändert am " + date.toLocaleString("de-DE"), document.createElement("br"));
+      row.append(button);
+      options.append(row);
+    }
+  } catch (error) {
+    if (unlocked) note.textContent = error.message;
+  } finally {
+    el("drive-search").disabled = false;
+  }
+}
+async function sync(selectedRoot = "") {
+  if (syncing || !unlocked) return;
   syncing = true;
   el("sync-state").textContent = syncText();
   let renewing = false;
   try {
-    await engine.flush();
-    await engine.pull();
+    await engine.syncDrive(selectedRoot);
     problem = "";
   } catch (error) {
     problem =
-      error.name in { Offline: 1, AuthNeeded: 1, Forbidden: 1, NoFolder: 1, Missing: 1 } ? error.name : "Failed";
+      error.name in
+      {
+        Offline: 1,
+        AuthNeeded: 1,
+        Forbidden: 1,
+        NoFolder: 1,
+        Missing: 1,
+        DriveConflict: 1,
+        OldOverview: 1,
+        InvalidOverview: 1
+      }
+        ? error.name
+        : "Failed";
     if (problem === "Missing") problem = "NoFolder";
     if (problem === "AuthNeeded") {
       // Abgelaufen oder von Google abgelehnt (401): Token weg und, wenn es niemanden stört, still ein neues holen.
@@ -946,6 +1022,7 @@ function mount() {
     applyTheme();
   };
   // Den Weggang zu Google merkt pagehide (leave); binnen zwei Minuten zurück heißt keine neue PIN.
+  el("drive-search").onclick = findFolders;
   el("login").onclick = () => login();
   // Anderes Konto: Token und gemerktes Konto vergessen, bei Google die Kontoauswahl zeigen.
   el("google-switch").onclick = async () => {
@@ -955,6 +1032,7 @@ function mount() {
   mountAsk();
   /** Entkoppeln löscht Schlüssel, Daten und die Sperre des Handys; auf dem Drive bleibt alles liegen. */
   async function unpair(question) {
+    if (syncing) return banner("Bitte den laufenden Abgleich abwarten.");
     if (!confirm(question)) return;
     await engine.unpair();
     await saveKey(kv, "");
@@ -983,7 +1061,7 @@ function mount() {
       )
   });
   el("lock-now").onclick = lockNow;
-  addEventListener("online", sync);
+  addEventListener("online", () => sync());
   addEventListener("offline", () => {
     problem = "Offline";
     draw();

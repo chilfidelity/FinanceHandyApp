@@ -855,8 +855,8 @@ input[type="checkbox"] {
   border-color: transparent;
   font-weight: 700;
 }
-.reveal[aria-pressed="true"]::before {
-  content: "✓ ";
+.reveal {
+  min-width: 9.5em;
 }
 .house-rest {
   font-size: 1.25rem;

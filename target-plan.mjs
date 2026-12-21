@@ -129,10 +129,68 @@ export function checkPlan(blocks) {
   return { sum, problems, sumProblem, ok: !problems.length && !sumProblem };
 }
 
+// Je Position höchstens ein Baustein. Namen nur ohne konkurrierende Kennung verwenden.
+function currentBeta(work, rows, sheet) {
+  const from = work.holdingsFrom?.Beta;
+  const positions = (work.positions || []).filter((p) => p.portfolio === "Beta" && !p.whole);
+  if (!positions.length || (sheet && (!from?.source || from.source === "Arbeitsmappe"))) return null;
+  const norm = (v) => text(v).toUpperCase();
+  const totals = new Map();
+  let unmapped = 0;
+  for (const p of positions) {
+    const isin = norm(p.isin),
+      wkn = norm(p.wkn),
+      name = norm(p.name);
+    let matches = isin ? rows.filter((b) => norm(b.isin) === isin) : [];
+    if (!matches.length && wkn) matches = rows.filter((b) => norm(b.wkn) === wkn && (!isin || !norm(b.isin)));
+    if (!matches.length && name)
+      matches = rows.filter((b) => !norm(b.isin) && !norm(b.wkn) && [norm(b.name), norm(b.product)].includes(name));
+    if (matches.length !== 1) {
+      unmapped += p.value;
+      continue;
+    }
+    const b = matches[0];
+    totals.set(b, (totals.get(b) ?? 0) + p.value);
+  }
+  return { totals, unmapped, date: from?.date || "" };
+}
+
+/** Bausteine ohne Wertpapierkennung, die Bargeld meinen (Reserve, Tagesgeld, Geldmarkt). */
+const CASH_WORDS = /tagesgeld|cash|reserve|geldmarkt|liquidit|bargeld/i;
+
+/**
+ * @brief Das Tagesgeld zählt zum Depot Beta (Philipp, 21.12.2026). Gesucht wird genau ein Konto mit „Tagesgeld“ in
+ * eigener Bezeichnung oder Bankname, sonst genau ein DKB-Konto der Art „Sparen“. Stand ist der jüngste von Hand
+ * eingetragene oder beim Bankabruf gemerkte Kontostand (wie im Vermögen, ohne Originale neu zu lesen).
+ * @return {iban, name, cents, date}, cents null ohne bekannten Stand; null ohne eindeutiges Konto
+ */
+export function savingsAccount(work) {
+  const accounts = work.bankAccounts || [],
+    label = (a) => text((work.accountLabels || {})[a.iban]);
+  let found = accounts.filter((a) => /tagesgeld/i.test(label(a) + " " + text(a.bank)));
+  if (!found.length) found = accounts.filter((a) => /\bdkb\b/i.test(text(a.bank)) && a.role === "Sparen");
+  if (found.length !== 1 || typeof found[0].iban !== "string") return null;
+  const account = found[0],
+    name = (label(account) || text(account.bank) || "Tagesgeld") + " …" + account.iban.slice(-4);
+  // Bei gleichem Tag gilt wie im Vermögen der von Hand eingetragene Stand, deshalb steht er hinten.
+  const points = [
+    ...(work.bankImports || [])
+      .filter((f) => f.account === account.iban && f.balance?.date && Number.isSafeInteger(f.balance.cents))
+      .map((f) => ({ cents: f.balance.cents, date: f.balance.date })),
+    ...(Array.isArray(work.wealth?.items) ? work.wealth.items : [])
+      .filter((i) => i.account === account.iban && Number.isSafeInteger(i.cents))
+      .map((i) => ({ cents: i.cents, date: text(i.asOf) }))
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const last = points.at(-1);
+  return { iban: account.iban, name, cents: last?.cents ?? null, date: last?.date ?? "" };
+}
+
 /**
  * @brief Der geltende Plan mit allen Rechenwerten: eigener Plan, sonst der aus der Mappe.
  * @param draft ungespeicherte Bausteine, für die Vorschau beim Bearbeiten
- * @return {source: "eigen"|"mappe"|"leer", base, blocks, total, classes, unmapped, expected, sheetDiffers, differences, history}
+ * @return {source: "eigen"|"mappe"|"leer", base, baseFrom: "aktuell"|"mappe"|"", cash, blocks, total, classes,
+ *   unmapped, expected, sheetDiffers, differences, history}; base ist mit neuerem Bestand dessen Gesamtwert samt
+ *   Tagesgeld (Soll = Ziel × base), sonst die Beta-Basis der Mappe
  */
 export function effectivePlan(work, draft = null) {
   const sheet = sheetPlan(work),
@@ -140,29 +198,48 @@ export function effectivePlan(work, draft = null) {
     stored = draft ?? (Array.isArray(own?.blocks) ? own.blocks : null),
     source = stored ? "eigen" : sheet ? "mappe" : "leer",
     byRef = new Map((sheet?.lines || []).map((l) => [l.ref, l])),
-    base = sheet?.base ?? null;
+    rows = stored ?? sheet?.lines ?? [],
+    current = currentBeta(work, rows, sheet),
+    cash = savingsAccount(work),
+    cashKnown = cash !== null && cash.cents !== null,
+    cashRows = rows.filter(
+      (b) => !text(b.isin) && !text(b.wkn) && CASH_WORDS.test([b.name, b.product, b.klass].map(text).join(" "))
+    ),
+    cashRow = cashRows.length === 1 ? cashRows[0] : null;
   const betaValue = (wkn) =>
     wkn
       ? (work.positions || []).filter((p) => p.portfolio === "Beta" && p.wkn === wkn).reduce((s, p) => s + p.value, 0)
       : 0;
   const used = new Set();
-  const blocks = (stored ?? sheet?.lines ?? []).map((raw) => {
+  let sheetCash = null; // Wert der Mappe für den Bargeld-Baustein, wenn das Tagesgeld ihn ersetzt
+  const blocks = rows.map((raw) => {
     const block = keep(raw),
       line = raw.id?.startsWith("s:") ? byRef.get(raw.id.slice(2)) : null;
     if (line) used.add(line.ref);
-    const actual = line ? line.actual : betaValue(block.wkn),
-      soll = base === null ? null : Math.round((block.target * base) / FULL);
-    return {
-      ...block,
-      linked: Boolean(line),
-      actual,
-      ret: line?.ret ?? null,
-      soll,
-      share: base > 0 ? actual / base : null,
-      gap: soll === null ? null : Math.max(0, soll - actual),
-      over: soll === null ? null : Math.max(0, actual - soll)
-    };
+    let actual = current
+      ? (current.totals.get(raw) ?? (!block.isin && !block.wkn ? (line?.actual ?? 0) : 0))
+      : line
+        ? line.actual
+        : betaValue(block.wkn);
+    if (raw === cashRow && cashKnown) {
+      sheetCash = line ? line.actual : null;
+      actual = cash.cents;
+    }
+    return { ...block, linked: Boolean(line), actual, ret: line?.ret ?? null };
   });
+  // Das Soll folgt dem aktuellen Gesamtwert von Beta mit Tagesgeld (Philipp, 21.12.2026), nicht der alten Mappe.
+  // Ohne neueren Bestand ist die Mappe selbst der aktuelle Stand; ein bekanntes Tagesgeld ersetzt dort ihren Wert.
+  const looseCash = cashKnown && !cashRow ? cash.cents : 0;
+  let base = sheet?.base ?? null;
+  if (current) base = blocks.reduce((sum, b) => sum + b.actual, current.unmapped + looseCash);
+  else if (base !== null && sheetCash !== null) base += cash.cents - sheetCash;
+  const actualBase = base;
+  for (const b of blocks) {
+    b.soll = base === null ? null : Math.round((b.target * base) / FULL);
+    b.share = base > 0 ? b.actual / base : null;
+    b.gap = b.soll === null ? null : Math.max(0, b.soll - b.actual);
+    b.over = b.soll === null ? null : Math.max(0, b.actual - b.soll);
+  }
   const total = blocks.reduce((s, b) => s + b.target, 0),
     classes = [];
   for (const b of blocks) {
@@ -175,8 +252,8 @@ export function effectivePlan(work, draft = null) {
     entry.targetReturn += (b.target / FULL) * (b.ret ?? 0);
     entry.actualReturn += (b.share ?? 0) * (b.ret ?? 0);
   }
-  let unmapped = null;
-  if (sheet) {
+  let unmapped = current?.unmapped ?? null;
+  if (sheet && !current) {
     const orphaned = sheet.lines.filter((l) => !used.has(l.ref)).reduce((s, l) => s + l.actual, 0),
       claimed = blocks.filter((b) => !b.linked).reduce((s, b) => s + b.actual, 0);
     unmapped = Math.max(0, sheet.unmapped + orphaned - claimed);
@@ -199,6 +276,22 @@ export function effectivePlan(work, draft = null) {
   return {
     source,
     base,
+    actualBase,
+    actualDate: current?.date || "",
+    baseFrom: base === null ? "" : current ? "aktuell" : "mappe",
+    // Tagesgeld für die Anzeige: Konto, Stand und Baustein (leer: ohne Baustein, zählt nur zur Basis).
+    cash: cash && { name: cash.name, cents: cash.cents, date: cash.date, block: cashKnown ? cashRow?.name || "" : "" },
+    sheetRemainder: Boolean(
+      current &&
+      rows.some(
+        (b) =>
+          !b.isin &&
+          !b.wkn &&
+          !(b === cashRow && cashKnown) &&
+          !current.totals.has(b) &&
+          byRef.get(b.id?.slice(2))?.actual
+      )
+    ),
     blocks,
     total,
     classes,

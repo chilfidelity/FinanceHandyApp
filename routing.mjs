@@ -150,6 +150,7 @@ const AREAS = [
     area: "depot",
     keys: [
       "*depot*",
+      "smartbroker*",
       "investment*",
       "position*",
       "alpha",
@@ -292,7 +293,7 @@ const LOOKUP = compile([
   "was muss ich mit der beratung klären",
   "offene fragen an die beratung"
 ]);
-/** @brief Reine Nachschlagefrage? Dann antwortet die App aus der Akte, auch wenn eine KI gewählt ist (spart Kontingent). */
+/** @brief Erkennt mögliche Nachschlagefragen. Der Kontoauftrag prüft zusätzlich den vollständigen Wortlaut. */
 export function isLookup(question) {
   const words = wordsOf(question);
   return words.length <= 10 && matches(words, LOOKUP) && !matches(words, EXPLAIN);
