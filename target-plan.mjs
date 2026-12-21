@@ -166,14 +166,16 @@ const accountName = (work, account) =>
   (labelOf(work, account) || text(account.bank) || "Konto") + " …" + account.iban.slice(-4);
 
 /**
- * Jüngster von Hand eingetragener oder beim Bankabruf gemerkter Kontostand (wie im Vermögen, ohne Originale neu zu
- * lesen). Bei gleichem Tag gilt der von Hand eingetragene Stand, deshalb steht er hinten.
+ * Jüngster von Hand eingetragener oder beim Import gemerkter Kontostand (Bankabruf, Trade Republic, Kopfzeile der
+ * CSV; wie im Vermögen, ohne Originale neu zu lesen). Bei gleichem Tag gilt der von Hand eingetragene Stand, deshalb
+ * steht er hinten.
  */
 function accountBalance(work, iban) {
   const points = [
     ...(work.bankImports || [])
-      .filter((f) => f.account === iban && f.balance?.date && Number.isSafeInteger(f.balance.cents))
-      .map((f) => ({ cents: f.balance.cents, date: f.balance.date })),
+      .map((f) => ({ account: f.account, b: f.balance || f.headBalance }))
+      .filter(({ account, b }) => account === iban && b?.date && Number.isSafeInteger(b.cents))
+      .map(({ b }) => ({ cents: b.cents, date: b.date })),
     ...(Array.isArray(work.wealth?.items) ? work.wealth.items : [])
       .filter((i) => i.account === iban && Number.isSafeInteger(i.cents))
       .map((i) => ({ cents: i.cents, date: text(i.asOf) }))
