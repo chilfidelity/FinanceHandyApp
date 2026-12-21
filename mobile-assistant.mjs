@@ -11,6 +11,7 @@
  * so nur einen Bruchteil.
  */
 
+import { selectKnowledge } from "./knowledge-select.mjs";
 import { redact, redactDeep } from "./redaction.mjs";
 
 export const API_URL = "https://api.anthropic.com/v1/messages";
@@ -95,7 +96,7 @@ const RULES = [
  * @brief Auskunftsstand für die Anfrage: knowledge der Übersicht plus die Übersichtswerte, die das Handy zeigt.
  * @return Text oder "" ohne Auskunftsstand (ältere PC-Fassung)
  */
-export function packText(overview) {
+export function packText(overview, question = "", history = []) {
   const knowledge = overview?.knowledge;
   if (!knowledge?.akte) return "";
   const { wealth, investment, household, tax, month } = overview,
@@ -103,7 +104,10 @@ export function packText(overview) {
   return JSON.stringify(
     redactDeep({
       stand: overview.at || knowledge.at,
-      akte: knowledge.akte,
+      akte: {
+        ...knowledge.akte,
+        bestaetigtes_wissen: selectKnowledge(knowledge.akte.bestaetigtes_wissen, question, "", history.at(-1)?.question)
+      },
       uebersicht: {
         monat: month,
         vermoegen: wealth,

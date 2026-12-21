@@ -1,6 +1,7 @@
 /** @file assistant.mjs
  * @brief Fragen routen, belegte Jahresinformationen bündeln und bestätigtes Wissen verwalten.
  */
+import { selectKnowledge } from "./knowledge-select.mjs";
 import { classify, isInboxQuestion } from "./routing.mjs";
 // Fachagenten lesen nur den für diese Aufgabe ausgewählten Kontext.
 export const agentNames = { tax: "Steuerassistent", depot: "Depotanalyst", evidence: "Belegassistent" };
@@ -201,7 +202,7 @@ export function fileForTaxYear(book, id, year) {
   return { name: doc.name, area: doc.area };
 }
 /** @brief Erstellt den aufgabenbezogenen Kontext mit Belegen und bestätigtem Wissen. */
-export function plan(book, question, year, preference = "auto") {
+export function plan(book, question, year, preference = "auto", previousQuestion = "") {
   const agent = route(question, preference),
     work = book.work;
   const docs = yearSources(book, year);
@@ -239,7 +240,7 @@ export function plan(book, question, year, preference = "auto") {
     const done = work.notes.filter((n) => n.year === year && work.checks[JSON.stringify([year, n.text])]);
     if (done.length) lines.push("Bereits geprüfte Notizen: " + done.map((n) => n.text).join(", "));
   }
-  const knowledge = work.knowledge.filter((k) => k.agent === agent).map((k) => k.text);
+  const knowledge = selectKnowledge(work.knowledge, question, agent, previousQuestion);
   const supporting = [];
   if (agent === "tax" && /beleg|quelle|nachweis/i.test(question)) {
     supporting.push("evidence");

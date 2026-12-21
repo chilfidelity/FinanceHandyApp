@@ -633,7 +633,7 @@ function turnBlock(chat, turn, index) {
 }
 
 async function drawAsk() {
-  const pack = packText(view?.overview),
+  const pack = Boolean(view?.overview?.knowledge?.akte),
     key = await loadKey(kv);
   if (chats === null) chats = await loadChats(kv);
   const chat = currentChat();
@@ -698,7 +698,12 @@ function mountAsk() {
         chat = currentChat() || newChat(),
         result = await ask({
           key: await loadKey(kv),
-          request: buildRequest({ pack: packText(view?.overview), history: chat.turns, question, model }),
+          request: buildRequest({
+            pack: packText(view?.overview, question, chat.turns),
+            history: chat.turns,
+            question,
+            model
+          }),
           rows: rowsOf(view?.overview)
         });
       chats = addTurn(chats || [], chat, {
