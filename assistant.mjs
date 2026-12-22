@@ -3,6 +3,7 @@
  */
 import { selectKnowledge } from "./knowledge-select.mjs";
 import { classify, isInboxQuestion } from "./routing.mjs";
+import { splitValidity } from "./validity.mjs";
 // Fachagenten lesen nur den für diese Aufgabe ausgewählten Kontext.
 export const agentNames = { tax: "Steuerassistent", depot: "Depotanalyst", evidence: "Belegassistent" };
 /** @brief Wählt anhand der Frage oder einer Vorgabe die zuständige Fachrolle. */
@@ -330,13 +331,17 @@ export function plan(book, question, year, preference = "auto", previousQuestion
   }
   return { agent, supporting, year, question, lines, knowledge };
 }
-/** @brief Übernimmt bestätigtes Fachwissen als Teil der verschlüsselbaren Akte. */
-export function remember(work, agent, text) {
+/**
+ * @brief Übernimmt bestätigtes Fachwissen als Teil der verschlüsselbaren Akte.
+ * @param by Herkunft: hand (Einstellungen) oder ki (Vorschlag bestätigt)
+ */
+export function remember(work, agent, text, by = "hand") {
   const value = text.trim();
   if (!Object.hasOwn(agentNames, agent) || !value || value.length > 1200)
     throw new Error("Fachbereich und einen Merksatz bis 1200 Zeichen wählen.");
+  if (splitValidity(value).unclear) throw new Error("Zeitraum nicht verstanden. Beispiel: „(gilt bis 31.12.2026)“.");
   if (!work.knowledge.some((k) => k.agent === agent && k.text === value))
-    work.knowledge.push({ id: crypto.randomUUID(), agent, text: value, confirmedAt: new Date().toISOString() });
+    work.knowledge.push({ id: crypto.randomUUID(), agent, text: value, confirmedAt: new Date().toISOString(), by });
 }
 /** @brief Erzeugt den konsistenten leeren Arbeitsstand für eine neue Akte. */
 export function blankWork() {

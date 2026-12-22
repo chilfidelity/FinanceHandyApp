@@ -2,6 +2,7 @@
  * @brief Wählt lokal bestätigte Merksätze für eine Frage. Keine Originaltexte, Netzaufrufe oder Schreibrechte.
  */
 import { isFollowUp } from "./routing.mjs";
+import { overlaps, splitValidity, validityState } from "./validity.mjs";
 
 const MAX_NOTES = 6,
   MAX_CHARS = 3000;
@@ -37,6 +38,8 @@ const topics = [
   /anschaffungskosten|einstandswert|einstandskurs/,
   /(?:depot|wertpapier)(?:ü|ue)bertrag/
 ];
+/** @brief Themen eines Wortes (kleingeschrieben) als Nummern; gleiche Nummer heißt sinngemäß dasselbe. */
+export const topicsOf = (word) => topics.flatMap((pattern, i) => (pattern.test(word) ? [i] : []));
 function terms(text) {
   const result = new Set();
   for (const word of text
@@ -46,7 +49,7 @@ function terms(text) {
     .match(/[\p{L}\p{N}]+/gu) || []) {
     if (ignored.has(word) || !/\p{L}/u.test(word)) continue;
     if (word.length >= 4) result.add(word);
-    for (const [i, pattern] of topics.entries()) if (pattern.test(word)) result.add("#" + i);
+    for (const i of topicsOf(word)) result.add("#" + i);
   }
   return result;
 }
@@ -62,8 +65,17 @@ function validFor(text, requested) {
     until = open(/\bbis\s+(?:einschließlich\s+)?(?:zum\s+)?(?:jahr\s+)?((?:19|20)\d{2})\b/gi);
   return requested.some((y) => from.some((start) => Number(y) >= start) || until.some((end) => Number(y) <= end));
 }
+/**
+ * Zeitraum am Ende eines Merksatzes (validity.mjs): Ohne Jahr in der Frage zählt nur, was heute gilt, sonst was in einem
+ * der genannten Jahre galt.
+ */
+function inTime(line, requested, today) {
+  if (!requested.length) return validityState(line, today) === "gilt";
+  const period = splitValidity(line);
+  return requested.some((y) => overlaps(period, { from: y + "-01-01", to: y + "-12-31" }));
+}
 /** Aktuelle Frage vor kurzem Bezug und Rolle gewichten. Der letzte Bezug stammt nur vom Nutzer. */
-export function selectKnowledge(entries, question, agent = "", previous = "") {
+export function selectKnowledge(entries, question, agent = "", previous = "", today = undefined) {
   if (!entries?.length) return [];
   const query = String(question || "");
   const current = terms(query);
@@ -75,9 +87,10 @@ export function selectKnowledge(entries, question, agent = "", previous = "") {
   const ranked = [];
   for (const entry of entries) {
     const raw = typeof entry === "string" ? entry : entry?.text;
-    const text = typeof raw === "string" ? raw.trim() : "";
-    if (!text || text.length > 1200) continue;
-    if (!validFor(text, requested)) continue;
+    const full = typeof raw === "string" ? raw.trim() : "";
+    if (!full || full.length > 1200) continue;
+    const { text } = splitValidity(full);
+    if (!inTime(full, requested, today) || !validFor(text, requested)) continue;
     const dates = years(text);
     const role = entry.agent;
     const local = Boolean(role && (role === agent || (agent === "taxopt" && role === "tax")));
@@ -88,7 +101,7 @@ export function selectKnowledge(entries, question, agent = "", previous = "") {
       else if (earlier.has(term)) score += weight;
     }
     const rule = local && !dates.length && /\b(?:immer|grundsätzlich|niemals|stets|einzeln)\b|regel[n]?:?$/i.test(text);
-    if (score || rule) ranked.push({ text, score: score * 2 + Number(local), matched: score > 0 });
+    if (score || rule) ranked.push({ text: full, score: score * 2 + Number(local), matched: score > 0 });
   }
   ranked.sort((a, b) => b.score - a.score);
   const selected = [],
