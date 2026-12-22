@@ -815,6 +815,28 @@ input[type="checkbox"] {
   --kpi: var(--accent);
 }
 /* Abkürzungen von der Übersicht in die vier Ansichten des Investments */
+/* Eigene Funktionen vom PC: zugeklappt, je Funktion eine Zeile. */
+.tool-result {
+  border-top: 1px solid var(--line);
+}
+.tool-result summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tool-result p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.tool-alarm {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.85em;
+}
 .area-links {
   display: grid;
   grid-template-columns: 1fr 1fr;

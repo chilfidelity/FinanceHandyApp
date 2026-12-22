@@ -10,7 +10,7 @@
  */
 import { tag } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
-import { householdOf, monthsOf, wealthOf } from "./handy-phone.mjs";
+import { householdOf, monthsOf, toolsOf, wealthOf } from "./handy-phone.mjs";
 
 const HIDDEN = "••••• €",
   SHOW_FOR = 60_000,
@@ -85,6 +85,24 @@ export function mountOverview(el) {
         const row = tag("li");
         row.append(tag("span", k.name), secret(tag("b"), k.cents));
         return row;
+      })
+    );
+  }
+
+  /** Eigene Funktionen vom PC: zugeklappt, damit Beträge erst nach dem Antippen zu sehen sind. */
+  function drawTools(o) {
+    const tools = toolsOf(o),
+      open = new Set([...el("tools-rows").querySelectorAll("details[open]")].map((d) => d.dataset.name));
+    el("tools-card").hidden = !tools.length;
+    el("tools-rows").replaceChildren(
+      ...tools.map((t) => {
+        const box = tag("details", null, "tool-result"),
+          head = tag("summary", t.name);
+        box.dataset.name = t.name;
+        box.open = open.has(t.name);
+        if (t.alarm) head.append(tag("span", "Grenze erreicht", "tool-alarm"));
+        box.append(head, ...t.lines.map((text) => tag("p", text)));
+        return box;
       })
     );
   }
@@ -231,6 +249,7 @@ export function mountOverview(el) {
       overview = o;
       el("wealth-card").hidden = el("house-card").hidden = el("assets-card").hidden = !o;
       el("reveal").hidden = !o;
+      drawTools(o);
       if (!o) return;
       drawWealth(o);
       drawHousehold(o);
@@ -238,6 +257,7 @@ export function mountOverview(el) {
     /** Beträge wieder verdecken (beim Verlassen der App). */
     hide() {
       reveal(false);
+      for (const box of el("tools-rows").querySelectorAll("details")) box.open = false;
     },
     /** Alles leeren, etwa beim Sperren: nichts bleibt im Dokument stehen. */
     wipe() {
@@ -246,7 +266,7 @@ export function mountOverview(el) {
       revealed = false;
       clearTimeout(timer);
       drawReveals();
-      for (const id of ["assets-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
+      for (const id of ["tools-rows", "assets-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
         el(id).replaceChildren();
       el("house-stale").textContent = "";
       for (const id of ["wealth-net", "wealth-note", "house-title", "house-rest", "house-net"]) el(id).textContent = "";

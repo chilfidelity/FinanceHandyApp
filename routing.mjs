@@ -49,12 +49,25 @@ const INBOX = compile([
 /** Wörter, die eine Geldfrage zur Steuerfrage machen („Welche Ausgaben kann ich von der Steuer absetzen?“). */
 const TAX_WORDS = compile(["*steuer*", "finanzamt*"]);
 
-/** Von oben nach unten, die erste passende Zeile gewinnt. */
+/** Krypto-Wörter: „ein Jahr alt“ ist nur zusammen mit ihnen eine Frage nach der Haltefrist. */
+const COIN_WORDS = compile(["coin*", "krypto*", "bitcoin*", "ethereum*", "btc", "eth", "sol", "lose"]);
+
+/**
+ * Von oben nach unten, die erste passende Zeile gewinnt. unless: nicht mit diesen Wörtern, needs: nur mit ihnen,
+ * weak: allgemeine Wörter, die bei einer Nachfrage das Thema davor nicht verdrängen („Und bis wann ist die Frist?“).
+ */
 const AREAS = [
+  {
+    area: "taxopt",
+    needs: COIN_WORDS,
+    keys: ["jahr alt", "jahr gehalten", "jahr halten"]
+  },
   {
     area: "taxopt", // Steueroptimierer: Haltefristen, Freigrenzen, offene Krypto-Lose (vor „Steuer“, weil „steuerfrei“)
     keys: [
       "steuerfrei*",
+      "ohne steuer verkaufen",
+      "ohne steuern verkaufen",
       "steueroptimier*",
       "haltefrist*",
       "jahresfrist*",
@@ -109,6 +122,8 @@ const AREAS = [
       "partnerschaftsbonus*",
       "familienplan*",
       "mutterschutz*",
+      "mutterschaftsgeld*",
+      "entbindung*",
       "eingewöhnung*",
       "geschwisterbonus*",
       "lebensmonat*",
@@ -160,7 +175,29 @@ const AREAS = [
       "trade",
       "trades",
       "zielplan*",
-      "wertpapier*"
+      "wertpapier*",
+      "aktie*",
+      "etf",
+      "etfs",
+      "fonds*",
+      "indexfonds*",
+      "anleihe*",
+      "dividende*",
+      "ausschüttung*",
+      "rendite*",
+      "performance*",
+      "börse*",
+      "portfolio*",
+      "portefeuille*",
+      "watchlist*",
+      "kandidat*",
+      "sparplan*",
+      "sparpläne*",
+      "kursgewinn*",
+      "anteile",
+      "msci",
+      "nasdaq",
+      "dax"
     ]
   },
   {
@@ -170,20 +207,139 @@ const AREAS = [
   },
   {
     area: "tax",
+    keys: ["*steuer*", "finanzamt*", "*einkommen*", "*brutto*", "elster", "nachzahlung*", "vorauszahlung*"]
+  },
+  {
+    area: "evidence",
     keys: [
-      "*steuer*",
-      "finanzamt*",
-      "*bescheid*",
-      "abweichung*",
-      "*einkommen*",
-      "*brutto*",
-      "*frist*",
-      "fällig*",
-      "abgabe*",
-      "elster"
+      "rechnung",
+      "rechnungen",
+      "quittung*",
+      "pdf*",
+      "nachweis*",
+      "bescheinigung*",
+      "vertrag",
+      "kaufvertrag*",
+      "mietvertrag*"
     ]
+  },
+  {
+    area: "tax",
+    weak: true,
+    keys: ["*bescheid*", "abweichung*", "*frist*", "fällig*", "abgabe*", "einspruch*", "erstattung*"]
+  },
+  {
+    area: "household", // Alltag: Kosten, Verträge und Zahlungen, auch ohne das Wort „Ausgaben“
+    keys: [
+      "miete*",
+      "strom*",
+      "heizkosten*",
+      "nebenkosten*",
+      "fixkosten*",
+      "abo",
+      "abos",
+      "abonnement*",
+      "versicherung*",
+      "gehalt*",
+      "gehälter*",
+      "lohn",
+      "verdient",
+      "verdiene",
+      "verdienen",
+      "sparrate*",
+      "sparen",
+      "gespart",
+      "supermarkt*",
+      "drogerie*",
+      "restaurant*",
+      "tanken",
+      "getankt",
+      "bargeld*",
+      "abgehoben",
+      "abgebucht",
+      "lastschrift*",
+      "dauerauftrag*",
+      "daueraufträge*"
+    ]
+  },
+  {
+    area: "household",
+    weak: true, // allgemeine Verben: ein Name aus dem Depot geht vor („Wie teuer habe ich Nvidia gekauft?“)
+    keys: [
+      "kosten",
+      "überwiesen",
+      "überweise",
+      "verbraucht",
+      "geben wir",
+      "gebe ich",
+      "zahlen wir",
+      "zahle ich",
+      "bezahlen wir",
+      "bezahlt",
+      "gezahlt",
+      "gekostet",
+      "kostet uns",
+      "kosten uns",
+      "kommen wir hin",
+      "monat hin",
+      "monatsende",
+      "geld hin",
+      "teuer"
+    ]
+  },
+  {
+    area: "family",
+    weak: true,
+    keys: ["kind", "kinder", "kindern", "baby*", "wieder arbeiten", "wieder arbeitet", "zu hause"]
   }
-].map((row) => ({ ...row, keys: compile(row.keys) }));
+].map((row) => ({
+  ...row,
+  keys: compile(row.keys),
+  // Einzelne Wörter ab fünf Buchstaben, an denen ein Tippfehler erkannt wird.
+  spelled: row.keys
+    .filter((key) => !key.includes(" "))
+    .map((key) => normalize(key.replace(/\*/g, "")))
+    .filter((core) => core.length >= 5)
+}));
+
+/** Richtig geschriebene Wörter, die nur einen Buchstaben neben einem Schlüssel liegen. */
+const NO_TYPO = new Set(
+  (
+    "aufgabe aufgaben angabe angaben daten dabei gewählt kasten kästen erster absatz geholt trage mitte bewegen beilegen umsetzen vortrag überwiegen späten dated " +
+    "belegt belegte belegten aktiv aktive aktiven aktion aktionen gehabt gestalt konnten könnten kisten posten küsten bezahle"
+  )
+    .split(" ")
+    .map(normalize)
+);
+/** Genau ein Buchstabe zu viel, zu wenig, falsch oder zwei vertauscht; der erste Buchstabe muss stimmen. */
+function oneSlip(word, core) {
+  if (word[0] !== core[0] || Math.abs(word.length - core.length) > 1 || word === core) return false;
+  let i = 0;
+  while (i < word.length && word[i] === core[i]) i++;
+  const a = word.slice(i),
+    b = core.slice(i);
+  return (
+    a.slice(1) === b.slice(1) ||
+    a.slice(1) === b ||
+    a === b.slice(1) ||
+    (a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2))
+  );
+}
+/** Vertauschte Buchstaben am Wortanfang gelten auch bei längeren Wörtern: „Dokumnete“, „Aktein“. */
+function swapped(word, core) {
+  const start = word.slice(0, core.length);
+  return start.length === core.length && [...start].sort().join() === [...core].sort().join() && oneSlip(start, core);
+}
+/** Ersetzt Tippfehler durch den gemeinten Schlüssel. Nur gefragt, wenn die Frage so, wie sie dasteht, nichts trifft. */
+const corrected = (words) =>
+  words.map((word) => {
+    if (word.length < 5 || NO_TYPO.has(word)) return word;
+    for (const row of AREAS) {
+      const core = row.spelled.find((c) => oneSlip(word, c) || swapped(word, c));
+      if (core) return core;
+    }
+    return word;
+  });
 
 /** @brief Fragt nach Belegen ohne Steuerjahr? */
 export function isInboxQuestion(question) {
@@ -207,13 +363,26 @@ const ISSUES = compile(ISSUE_KEYS);
 export function isIssueQuestion(question) {
   return matches(wordsOf(question), ISSUES);
 }
-/** @brief Fachbereich (taxopt, tax, family, depot, evidence, household) oder null, wenn die Frage keinen nennt. */
-export function classify(question) {
+const rowFor = (words) =>
+  AREAS.find(
+    (row) =>
+      matches(words, row.keys) &&
+      !(row.unless && matches(words, row.unless)) &&
+      !(row.needs && !matches(words, row.needs))
+  );
+/**
+ * @brief Fachbereich (taxopt, tax, family, depot, evidence, household) oder null, wenn die Frage keinen nennt.
+ * Trifft kein Wort, wird ein einzelner Tippfehler je Wort verziehen („Elterngelt“, „Deopt“).
+ * @param firm nur eindeutige Wörter zählen: So erkennt eine Nachfrage, ob sie selbst ein neues Thema nennt
+ */
+export function classify(question, firm = false) {
   const words = wordsOf(question);
   if (matches(words, INBOX)) return "evidence";
-  return AREAS.find((row) => matches(words, row.keys) && !(row.unless && matches(words, row.unless)))?.area || null;
+  const row = rowFor(words) || rowFor(corrected(words));
+  return row && !(firm && row.weak) ? row.area : null;
 }
 
+/** Diese Anfänge machen jede Frage zur Nachfrage. */
 const FOLLOW_UP = compile([
   "und",
   "warum",
@@ -222,12 +391,98 @@ const FOLLOW_UP = compile([
   "wie kommst",
   "welche davon",
   "erklär mir das",
-  "erkläre mir das"
+  "erkläre mir das",
+  "dasselbe",
+  "das gleiche",
+  "gleiches",
+  "nein ich mein*",
+  "ich meinte",
+  "nicht das"
 ]);
-/** @brief Anschlussfrage: bezieht sich mit ihren ersten Wörtern auf die vorige Antwort. */
+/** Antworten auf eine Rückfrage oder einen Vorschlag: nur in kurzen Sätzen, die selbst kein Thema nennen. */
+const REPLIES = compile([
+  "ja",
+  "nein",
+  "doch",
+  "ok",
+  "okay",
+  "passt",
+  "genau",
+  "richtig",
+  "lieber",
+  "beide",
+  "beides",
+  "alle",
+  "keins",
+  "keine",
+  "ohne",
+  "nur",
+  "mehr dazu",
+  "genauer",
+  "etwas genauer",
+  "noch genauer",
+  "ausführlicher",
+  "etwas ausführlicher",
+  "kürzer",
+  "einfacher",
+  "sicher",
+  "bist du sicher",
+  "stimmt das",
+  "zeig mir alle",
+  "woher",
+  "das erste*",
+  "das zweite*",
+  "das dritte*",
+  "das letzte*",
+  "das andere*",
+  "die erste*",
+  "die zweite*",
+  "der erste*",
+  "der zweite*"
+]);
+/** Verweise auf das eben Gesagte, irgendwo in einem kurzen Satz. */
+const BACK = compile(["davon", "dazu", "daran", "darauf", "dabei", "davor", "dasselbe"]);
+/**
+ * Besteht ein kurzer Satz nur aus Füllwörtern und mindestens einem Zeitraum oder einer Person, nennt er kein eigenes
+ * Thema: „Im Oktober?“, „Wie war das letztes Jahr?“, „Für Andrea auch?“, „Nur 2024“.
+ */
+const FILLER = new Set(
+  (
+    "für im in am ab seit bis von vom auch nur mal noch bitte dann denn jetzt und oder das es da dort mit bei uns mich " +
+    "wie was ist war waren sah aus viel hoch wäre wars sieht viele"
+  )
+    .split(" ")
+    .map(normalize)
+);
+const WHEN_OR_WHO = new Set(
+  (
+    "letzte letzten letztes letzter vorige vorigen voriges diese diesen dieses diesem laufende laufenden halbes halben " +
+    "monat monate monaten monats jahr jahre jahren jahres quartal woche davor danach vormonat vorjahr gestern heute " +
+    "januar februar märz april mai juni juli august september oktober november dezember " +
+    "frühling frühjahr sommer herbst winter philipp andrea beiden zusammen gemeinsam"
+  )
+    .split(" ")
+    .map(normalize)
+);
+/** „das“ als Verweis statt als Artikel: am Satzende oder vor einem Wort, vor dem kein Hauptwort stehen kann. */
+const POINTS_BACK =
+  /(?:^|[^\p{L}])(?:das|es)(?:\s+(?:so|genau|viel|wenig|alles|auch|noch|jetzt|denn|eigentlich|wirklich|bitte|nach|für|im|in|mit|ist|war|sind|\p{Ll}+(?:en|ern|eln)))?\s*[?!.]*$/u;
+
+/**
+ * @brief Nachfrage zur vorigen Antwort: durch ihren Anfang, als kurze Antwort, durch einen Verweis („davon“) oder weil
+ * sie nur einen anderen Zeitraum oder eine andere Person nennt.
+ */
 export function isFollowUp(question) {
-  const words = wordsOf(question);
-  return FOLLOW_UP.some((parts) => parts.length <= words.length && parts.every((test, i) => test(words[i])));
+  const words = wordsOf(question),
+    starts = (list) => list.some((parts) => parts.length <= words.length && parts.every((test, i) => test(words[i])));
+  if (!words.length) return false;
+  if (starts(FOLLOW_UP)) return true;
+  if (words.length > 8) return false;
+  const about = words.filter((word) => !FILLER.has(word));
+  if (about.length && about.every((word) => WHEN_OR_WHO.has(word) || /^\d{4}$/.test(word))) return true;
+  if (matches(words, BACK)) return true;
+  if (classify(question)) return words.length <= 3 && starts(REPLIES);
+  return (words.length <= 5 && starts(REPLIES)) || POINTS_BACK.test(String(question).trim());
 }
 
 const EXPLAIN = compile([
