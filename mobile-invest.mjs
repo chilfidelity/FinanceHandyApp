@@ -10,7 +10,7 @@
  */
 import { tag, action } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
-import { investmentOf } from "./handy-phone.mjs";
+import { investmentOf, wealthOf } from "./handy-phone.mjs";
 import { KINDS } from "./security-names.mjs";
 
 /** Anlageform und Währung als kleine farbige Marken hinter dem Namen (Farbe je Art fest, nicht nach Rang). */
@@ -160,7 +160,7 @@ function goalRow(name, actualShare, target, actual, soll, scale, note = "") {
  * @brief Verdrahtet den Bereich Investment (tab-invest).
  * @param engine Abgleich des Handys (changePlan)
  * @param changed() nach einer Änderung: neu zeichnen und bald senden
- * @return {draw(view), open(segment, depot), wipe()}
+ * @return {draw(view), wipe()}
  */
 export function mountInvest(el, { engine, changed }) {
   let view = null,
@@ -211,13 +211,28 @@ export function mountInvest(el, { engine, changed }) {
   function drawDepot(invest, views) {
     const all = depotsOf(invest);
     if (!all.some((x) => x.title === depot)) depot = all[0]?.title || "";
-    paint("depot", [invest, views?.series, depot], () => {
-      if (!invest) return [tag("p", "Investment kommt mit der nächsten Übersicht vom PC.", "muted")];
+    // Selbst eingetragene Anlagen zählen im Vermögen, aber in keinem Depot: Dann steht auch diese Summe hier.
+    const inWealth = wealthOf(view?.overview).invest;
+    paint("depot", [invest, views?.series, depot, inWealth], () => {
+      if (!invest)
+        return [
+          tag(
+            "p",
+            "Investment kommt mit der nächsten Übersicht vom PC (am PC unter Einstellungen › Handy-App „Mit Handys abgleichen“).",
+            "muted"
+          )
+        ];
       if (!all.length) return [tag("p", "Am PC ist noch kein Depotstand und kein Krypto-Stand eingelesen.", "muted")];
       const out = [],
         summary = tag("article", null, "card invest-sum");
       summary.append(...head("Alle Depots", INFO.depot, "info-depot"));
       if (invest.total !== null) summary.append(tag("p", euros(invest.total), "big"));
+      if (invest.otherCurrency)
+        summary.append(
+          tag("p", `Krypto fehlt in der Summe: CoinTracking rechnet in ${invest.otherCurrency}.`, "muted")
+        );
+      if (inWealth !== null && inWealth !== invest.total)
+        summary.append(tag("p", `Im Vermögen zählen Depot, Krypto und Anlagen mit ${euros(inWealth)}.`, "muted"));
       // Aufteilung als ein Balken, darunter dieselben Anteile als Text.
       const counted = all.filter((x) => x.kind !== "child" || x.d.counted),
         sum = counted.reduce((s, x) => s + Math.max(0, x.d.value), 0);
@@ -738,14 +753,7 @@ export function mountInvest(el, { engine, changed }) {
     /** Zeichnet alle Reiter neu, aber nur, was sich geändert hat. view: engine.view() (Übersicht, wartende Änderungen). */
     draw(next) {
       view = next;
-      if (view?.overview) drawAll();
-    },
-    /** Öffnet einen Reiter, bei „depot“ wahlweise ein bestimmtes Depot (Anzeigename wie „Beta“ oder „Krypto“). */
-    open(code = "depot", depotTitle = "") {
-      segment = Object.hasOwn(SEGMENTS, code) ? code : "depot";
-      if (depotTitle) depot = depotTitle;
-      shown.depot = "";
-      drawAll();
+      if (view) drawAll(); // auch ohne Übersicht: Jeder Reiter sagt dann, woher seine Daten kommen
     },
     /** Alles leeren, etwa beim Sperren: nichts bleibt im Dokument stehen. */
     wipe() {

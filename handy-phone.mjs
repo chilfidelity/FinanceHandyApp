@@ -175,6 +175,26 @@ export function monthsOf(overview) {
   return list.length ? [...new Set(list)].sort() : current ? [current] : [];
 }
 
+/** Art im Vermögen, die zum Investment gehört (Name wie WEALTH_KINDS.anlage in wealth.mjs, der PC schickt nur Namen). */
+const INVEST_KIND = "Depot, Krypto und Anlagen";
+/**
+ * @brief Vermögen aus der Übersicht vom PC, getrennt nach Haushalt und Investment.
+ * @return {net, missing, household: [{name, cents}], invest: Cent oder null}
+ */
+export function wealthOf(overview) {
+  const kinds = (Array.isArray(overview?.wealth?.kinds) ? overview.wealth.kinds : []).flatMap((k) => {
+    const name = clean(k?.name, 60),
+      amount = cents(k?.cents);
+    return name && amount !== null ? [{ name, cents: amount }] : [];
+  });
+  return {
+    net: cents(overview?.wealth?.net) ?? 0,
+    missing: cents(overview?.wealth?.missing) ?? 0,
+    household: kinds.filter((k) => k.name !== INVEST_KIND),
+    invest: kinds.find((k) => k.name === INVEST_KIND)?.cents ?? null
+  };
+}
+
 /**
  * @brief Investment aus der Übersicht vom PC, geprüft für die Anzeige auf dem Handy.
  * Eine ältere Übersicht ohne Investment ergibt null (das Handy zeigt dann einen Hinweis); unlesbare Teile fallen

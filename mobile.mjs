@@ -1,5 +1,5 @@
 /** @file mobile.mjs
- * @brief Handy-App: Übersicht (Vermögen, Investment, Haushalt, Steuer), Barzahlungen, Einkaufsliste und Belege,
+ * @brief Handy-App: Übersicht (Vermögen, Steuer), Haushalt, Investment, Barzahlungen, Einkaufsliste und Belege,
  * hinter einer App-Sperre (PIN oder Fingerabdruck). Läuft ohne Starter von einer HTTPS-Adresse.
  *
  * Gesperrt ist nichts gezeichnet: Die Übersicht wird erst nach dem Entsperren gelesen und angezeigt, beim Sperren
@@ -20,7 +20,7 @@ import { lockDue, lockEngine } from "./handy-lock.mjs";
 import { DriveStore, accountEmail, authUrl, openToken, readAuthAnswer, renewDue, sealToken } from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
-import { mountInvest } from "./mobile-invest.mjs";
+import { SEGMENTS, mountInvest } from "./mobile-invest.mjs";
 import { mountLock } from "./mobile-lock.mjs";
 import { renderMarkdown } from "./markdown.mjs";
 import {
@@ -50,14 +50,16 @@ const STATE = "finanz-handy.anmeldung",
   PALETTE = "finanz-handy.farben",
   AWAY = "finanz-handy.zuletzt-offen",
   MODEL = "finanz-handy.modell",
-  // Bereiche und die Leiste unten (seit 04.12.2026): Bar bezahlt und Beleg teilen sich „Erfassen“, Investment
-  // gehört zur Übersicht, Einstellungen sind ein eigener Tab statt eines Kastens auf der Übersicht.
-  PANELS = ["overview", "invest", "cash", "docs", "ask", "shop", "settings"],
+  // Bereiche und ihre Knöpfe: Haushalt und Investment haben je einen eigenen Eintrag in der Leiste unten (Philipp,
+  // 14.12.2026), Bar bezahlt und Beleg teilen sich „Erfassen“, Fragen und Einstellungen stehen oben in der Kopfzeile.
+  PANELS = ["overview", "house", "invest", "cash", "docs", "ask", "shop", "settings"],
   NAV = {
-    overview: ["overview", "invest"],
+    overview: ["overview"],
     add: ["cash", "docs"],
-    ask: ["ask"],
+    house: ["house"],
     shop: ["shop"],
+    invest: ["invest"],
+    ask: ["ask"],
     settings: ["settings"]
   };
 let lastAdd = "cash";
@@ -189,7 +191,7 @@ function renewSilently() {
   remember(TRIED, String(Date.now()));
   // Weggang merken, damit die Rückkehr von Google nicht als Öffnen gilt (App-Sperre wie beim Verlassen), und den Bereich.
   leave();
-  if (unlocked && tab !== "invest") remember(TAB, tab);
+  if (unlocked) remember(TAB, tab);
   login({ silent: true });
   return true;
 }
@@ -268,7 +270,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const shortDate = (date) => (/^\d{4}-\d\d-\d\d/.test(date) ? `${date.slice(8, 10)}.${date.slice(5, 7)}.` : date);
-/** Zeigt einen Bereich; Investment gehört zur Übersicht (die Leiste unten bleibt dort). */
+/** Zeigt einen Bereich und hebt seinen Knopf hervor. */
 function showTab(name) {
   tab = name;
   for (const code of PANELS) el("tab-" + code).hidden = code !== name;
@@ -279,18 +281,17 @@ function showTab(name) {
   el("add-switch").hidden = !adding;
   for (const code of NAV.add) el("to-" + code).setAttribute("aria-pressed", String(code === name));
 }
+/** Bereich angetippt: zeigen und oben beginnen (die Bereiche sind verschieden lang). */
+function go(name) {
+  showTab(name);
+  globalThis.scrollTo?.(0, 0);
+}
 const invest = mountInvest(el, {
   engine,
   // Zielplan geändert: sofort neu zeichnen, kurz danach senden (wie jede Änderung am Handy).
   changed: () => write(() => "")
 });
-const overview = mountOverview(el, {
-  openInvest(segment, depot) {
-    showTab("invest");
-    invest.open(segment, depot);
-    globalThis.scrollTo?.(0, 0);
-  }
-});
+const overview = mountOverview(el);
 
 function syncText() {
   if (!view) return "";
@@ -310,7 +311,7 @@ function syncText() {
 }
 
 function drawOverview(o) {
-  el("overview-empty").textContent = o
+  el("overview-empty").textContent = el("house-empty").textContent = o
     ? ""
     : "Noch keine Übersicht vom PC. Am PC unter Einstellungen › Handy-App einmal „Mit Handys abgleichen“ tippen, dann hier neu laden.";
   el("tax-card").hidden = !o?.tax?.length;
@@ -777,7 +778,15 @@ function wipe() {
   overview.wipe();
   invest.wipe();
   for (const id of ["tax-rows", "cash-list", "shop-list", "shop-suggest", "doc-list"]) el(id).replaceChildren();
-  for (const id of ["device-info", "sync-state", "shop-note", "overview-empty", "google-email", "google-note"])
+  for (const id of [
+    "device-info",
+    "sync-state",
+    "shop-note",
+    "overview-empty",
+    "house-empty",
+    "google-email",
+    "google-note"
+  ])
     el(id).textContent = "";
   banner("");
 }
@@ -798,7 +807,7 @@ async function draw() {
   el("setup").hidden = status.paired;
   el("pin-setup").hidden = !status.paired || hasPin;
   el("lock").hidden = !status.paired || !hasPin || unlocked;
-  el("tabs").hidden = !open;
+  el("tabs").hidden = el("top-nav").hidden = !open;
   if (!open) {
     for (const code of PANELS) el("tab-" + code).hidden = true;
     el("add-switch").hidden = true;
@@ -824,7 +833,7 @@ async function draw() {
   el("sync-state").textContent = syncText();
   const messages = {
     Offline: "Kein Netz. Deine Einträge bleiben hier und werden gesendet, sobald du wieder online bist.",
-    AuthNeeded: "Für den Abgleich mit Drive bitte bei Google anmelden: unten auf „Einstellungen“ tippen.",
+    AuthNeeded: "Für den Abgleich mit Drive bitte bei Google anmelden: oben rechts auf ⚙ (Einstellungen) tippen.",
     Forbidden: "Google erlaubt den Zugriff auf den Ordner „Finanz-Handy“ nicht. Ist er für dieses Konto freigegeben?",
     DriveConflict:
       "Abgleich gestoppt. Prüfe unter Einstellungen den Austauschordner und in Drive den Eingang sowie gleichnamige Dateien.",
@@ -955,13 +964,15 @@ async function write(run) {
 }
 
 function mount() {
-  el("nav-overview").onclick = () => showTab("overview");
-  el("invest-back").onclick = () => showTab("overview");
-  el("nav-add").onclick = () => showTab(lastAdd);
-  el("nav-ask").onclick = () => showTab("ask");
-  el("nav-shop").onclick = () => showTab("shop");
-  el("nav-settings").onclick = () => showTab("settings");
+  for (const code of ["overview", "house", "invest", "ask", "shop", "settings"])
+    el("nav-" + code).onclick = () => go(code);
+  el("nav-add").onclick = () => go(lastAdd);
   for (const code of NAV.add) el("to-" + code).onclick = () => showTab(code);
+  for (const code of Object.keys(SEGMENTS))
+    el("open-" + code).onclick = () => {
+      go("invest");
+      el("seg-" + code).onclick();
+    };
   el("pair-form").onsubmit = async (event) => {
     event.preventDefault();
     el("pair-error").textContent = "";

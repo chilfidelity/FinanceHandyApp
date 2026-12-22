@@ -1,19 +1,20 @@
 /** @file mobile-overview.mjs
- * @brief Handy-App, Übersicht: Vermögen, Investment je Depot mit Sprung in den Bereich Investment, Haushalt mit Rest
- * und letzten Buchungen. Nur lesen, alle Inhalte als Text. Haushalt mit Monatswechsel und Balken statt Sätzen
- * (Philipp, 05.12.2026).
+ * @brief Handy-App, Übersicht (Gesamtvermögen als eine Zahl) und Bereich Haushalt (Rest, Balken, letzte Buchungen,
+ * Konten und weitere Werte). Nur lesen, alle Inhalte als Text. Depot, Krypto und Anlagen stehen nur im Bereich
+ * Investment (mobile-invest.mjs), Haushaltszahlen nur hier (Philipp, 14.12.2026: „sauber getrennt“). Haushalt mit
+ * Monatswechsel und Balken statt Sätzen (Philipp, 05.12.2026).
  *
- * Große Summen (Vermögen, Investment) stehen verdeckt („••••• €“), bis man „Beträge zeigen“ tippt; nach 60 Sekunden
- * und beim Verlassen der App sind sie wieder verdeckt (Philipp, 03.12.2026). Den Bereich Investment (mobile-invest.mjs,
- * Depot, Markt, Watchlist, Zielplan) öffnet man bewusst; dort stehen die Werte offen. Die Daten kommen geprüft aus
- * handy-phone.mjs (investmentOf, householdOf).
+ * Große Summen (Vermögen, Konten und weitere Werte) stehen verdeckt („••••• €“), bis man „Beträge zeigen“ tippt; nach
+ * 60 Sekunden und beim Verlassen der App sind sie wieder verdeckt (Philipp, 03.12.2026). Die Daten kommen geprüft aus
+ * handy-phone.mjs (householdOf, wealthOf).
  */
-import { tag, action } from "./dom.mjs";
+import { tag } from "./dom.mjs";
 import { euros } from "./assistant.mjs";
-import { householdOf, investmentOf, monthsOf } from "./handy-phone.mjs";
+import { householdOf, monthsOf, wealthOf } from "./handy-phone.mjs";
 
 const HIDDEN = "••••• €",
-  SHOW_FOR = 60_000;
+  SHOW_FOR = 60_000,
+  REVEALS = ["reveal", "assets-reveal"]; // je Bereich ein Knopf, beide schalten dasselbe
 /** Datum JJJJ-MM-TT als TT.MM.JJJJ, kurz als TT.MM. */
 const dayText = (date, short = false) =>
   /^\d{4}-\d\d-\d\d/.test(date || "")
@@ -25,18 +26,16 @@ const monthText = (value) => {
 };
 
 /**
- * @brief Verdrahtet die Übersicht.
- * @param openInvest(segment, depot) öffnet den Bereich Investment mit Reiter ("depot", "market", "watch", "plan")
- *   und bei „depot“ wahlweise einem Depot (Anzeigename)
+ * @brief Verdrahtet Übersicht und Haushalt.
  * @return {draw(overview), hide(), wipe()}: hide verdeckt die Beträge wieder, wipe leert alles (Sperre)
  */
-export function mountOverview(el, { openInvest }) {
+export function mountOverview(el) {
   let overview = null,
     revealed = false,
     timer = null,
     month = ""; // im Haushalt gezeigter Monat, leer = laufender
 
-  /** Betrag auf der Startseite: verdeckt, bis „Beträge zeigen“ gedrückt ist. */
+  /** Große Summe: verdeckt, bis „Beträge zeigen“ gedrückt ist. */
   function secret(node, cents) {
     node.textContent = revealed ? euros(cents) : HIDDEN;
     if (revealed) node.removeAttribute("aria-label");
@@ -48,11 +47,16 @@ export function mountOverview(el, { openInvest }) {
     revealed = on;
     clearTimeout(timer);
     if (on) timer = setTimeout(() => reveal(false), SHOW_FOR);
-    el("reveal").setAttribute("aria-pressed", String(on));
-    el("reveal").textContent = on ? "Verbergen" : "Beträge zeigen";
-    if (overview) drawStart();
+    drawReveals();
+    if (overview) drawWealth(overview);
   }
-  el("reveal").onclick = () => reveal(!revealed);
+  function drawReveals() {
+    for (const id of REVEALS) {
+      el(id).setAttribute("aria-pressed", String(revealed));
+      el(id).textContent = revealed ? "Verbergen" : "Beträge zeigen";
+    }
+  }
+  for (const id of REVEALS) el(id).onclick = () => reveal(!revealed);
   // Monat wechseln: ‹ älter, › neuer; die Monate kommen vom PC (Übersicht ab Fassung 5).
   const step = (by) => {
     const months = monthsOf(overview),
@@ -68,75 +72,21 @@ export function mountOverview(el, { openInvest }) {
     el("house-info-text").hidden = !open;
     el("house-info").setAttribute("aria-expanded", String(open));
   };
-  // Abkürzungen in den Bereich Investment: ein Tipp je Ansicht statt einer langen Seite.
-  for (const code of ["depot", "market", "watch", "plan"]) el("open-" + code).onclick = () => openInvest(code);
-
+  /** Übersicht: nur das Gesamtvermögen. Haushalt: die Arten ohne Depot, Krypto und Anlagen. */
   function drawWealth(o) {
-    secret(el("wealth-net"), o.wealth.net);
-    el("wealth-kinds").replaceChildren(
-      ...o.wealth.kinds.map((k) => {
+    const wealth = wealthOf(o);
+    secret(el("wealth-net"), wealth.net);
+    el("wealth-note").textContent = wealth.missing
+      ? `Für ${wealth.missing} ${wealth.missing === 1 ? "Konto fehlt" : "Konten fehlt"} noch ein Stand.`
+      : "";
+    el("assets-card").hidden = !wealth.household.length;
+    el("assets-rows").replaceChildren(
+      ...wealth.household.map((k) => {
         const row = tag("li");
         row.append(tag("span", k.name), secret(tag("b"), k.cents));
         return row;
       })
     );
-    el("wealth-note").textContent = o.wealth.missing
-      ? `Für ${o.wealth.missing} ${o.wealth.missing === 1 ? "Konto fehlt" : "Konten fehlt"} noch ein Stand.`
-      : "";
-  }
-
-  /** Eine Zeile je Depot mit Farbkante wie die Kacheln am PC; „Positionen“ öffnet das Depot im Bereich Investment. */
-  function investRow(d, title, note, kind) {
-    const row = tag("li", null, "invest-row invest-" + kind),
-      head = tag("div", null, "invest-head");
-    head.append(tag("span", title), secret(tag("b"), d.value));
-    row.append(
-      head,
-      tag("small", [d.asOf ? "Stand " + dayText(d.asOf) : "ohne Stichtag", note].filter(Boolean).join(" · "))
-    );
-    if (d.positions.length) {
-      const open = action(`Positionen (${d.positions.length})`, () => openInvest("depot", title));
-      open.className = "link";
-      open.setAttribute("aria-label", `${title}: ${d.positions.length} Positionen ansehen`);
-      row.append(open);
-    }
-    return row;
-  }
-  /** Alle Depots der Übersicht mit Anzeigenamen; Kinderdepots als „Depot Name“. */
-  function depotsOf(invest) {
-    if (!invest) return [];
-    return [
-      ...invest.depots.map((d) => ({ d, title: d.name, note: "", kind: d.name.toLowerCase() })),
-      ...(invest.crypto ? [{ d: invest.crypto, title: "Krypto", note: "", kind: "krypto" }] : []),
-      ...invest.children.map((c) => ({
-        d: c,
-        title: "Depot " + c.name,
-        note: c.counted ? "zählt mit" : "zählt nicht mit",
-        kind: "child"
-      }))
-    ];
-  }
-  function drawInvestment(o) {
-    const invest = investmentOf(o),
-      all = depotsOf(invest),
-      empty = !all.length;
-    if (empty || invest.total === null) el("invest-total").textContent = "";
-    else secret(el("invest-total"), invest.total);
-    el("invest-sum").textContent = empty
-      ? ""
-      : "Gesamt aus " +
-        all
-          .filter(({ d, kind }) => kind !== "child" || d.counted)
-          .map(({ title }) => title)
-          .join(", ");
-    el("invest-rows").replaceChildren(...all.map(({ d, title, note, kind }) => investRow(d, title, note, kind)));
-    el("invest-note").textContent = !invest
-      ? "Investment kommt mit der nächsten Übersicht vom PC (am PC unter Einstellungen › Handy-App „Mit Handys abgleichen“)."
-      : empty
-        ? "Am PC ist noch kein Depotstand und kein Krypto-Stand eingelesen."
-        : invest.otherCurrency
-          ? `Krypto fehlt in der Summe: CoinTracking rechnet in ${invest.otherCurrency}.`
-          : "";
   }
 
   /**
@@ -275,18 +225,14 @@ export function mountOverview(el, { openInvest }) {
     );
   }
 
-  function drawStart() {
-    drawWealth(overview);
-    drawInvestment(overview);
-  }
   return {
-    /** Zeichnet die Übersicht (oder leert sie ohne Übersicht vom PC). */
+    /** Zeichnet Übersicht und Haushalt (oder leert sie ohne Übersicht vom PC). */
     draw(o) {
       overview = o;
-      el("wealth-card").hidden = el("house-card").hidden = el("invest-card").hidden = !o;
+      el("wealth-card").hidden = el("house-card").hidden = el("assets-card").hidden = !o;
       el("reveal").hidden = !o;
       if (!o) return;
-      drawStart();
+      drawWealth(o);
       drawHousehold(o);
     },
     /** Beträge wieder verdecken (beim Verlassen der App). */
@@ -299,21 +245,11 @@ export function mountOverview(el, { openInvest }) {
       month = "";
       revealed = false;
       clearTimeout(timer);
-      el("reveal").setAttribute("aria-pressed", "false");
-      el("reveal").textContent = "Beträge zeigen";
-      for (const id of ["wealth-kinds", "invest-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
+      drawReveals();
+      for (const id of ["assets-rows", "house-meters", "house-rows", "house-bookings", "house-oneoffs"])
         el(id).replaceChildren();
       el("house-stale").textContent = "";
-      for (const id of [
-        "wealth-net",
-        "wealth-note",
-        "invest-total",
-        "invest-sum",
-        "invest-note",
-        "house-title",
-        "house-rest"
-      ])
-        el(id).textContent = "";
+      for (const id of ["wealth-net", "wealth-note", "house-title", "house-rest", "house-net"]) el(id).textContent = "";
     }
   };
 }

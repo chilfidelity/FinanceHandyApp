@@ -214,19 +214,48 @@ input:focus-within {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.6rem 1rem;
-  padding-top: calc(0.6rem + env(safe-area-inset-top));
+  padding: 0.35rem 1rem;
+  padding-top: calc(0.35rem + env(safe-area-inset-top));
   background: var(--rail);
   border-bottom: 1px solid var(--rule);
 }
 .top .dot {
   color: var(--area-household);
 }
+/* Name und Stand untereinander, rechts Fragen und Einstellungen: bei 320 px ohne Umbruch im Stand. */
+.brand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
 .sync-state {
-  margin-left: auto;
-  font-size: 0.85rem;
+  min-height: 1.25em; /* leer genauso hoch: nichts springt, wenn der Stand kommt */
+  font-size: 0.8rem;
   color: var(--muted);
-  text-align: right;
+}
+.top-nav {
+  display: flex;
+  gap: 0.4rem;
+}
+.top-nav button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border-color: var(--rule-strong);
+  background: var(--paper);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.top-nav button span {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+@media (max-width: 359px) {
+  .top > img {
+    display: none;
+  }
 }
 .banner {
   margin: 0;
@@ -362,23 +391,6 @@ main {
 }
 .rows small.warn {
   color: var(--warning);
-}
-/* Investment (nur lesen): Kopf wie eine Haushaltszeile, darunter Stand und die größten Positionen zum Aufklappen. */
-.invest-row {
-  display: block !important;
-}
-.invest-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.2rem 0.6rem;
-}
-.invest-head span {
-  font-weight: 600;
-}
-.invest-row > small {
-  display: block;
 }
 .positions {
   margin-top: 0.2rem;
@@ -713,7 +725,7 @@ input[type="checkbox"] {
   bottom: 0;
   z-index: 3;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--rail);
   border-top: 1px solid var(--rule);
   padding-bottom: env(safe-area-inset-bottom);
@@ -732,7 +744,7 @@ input[type="checkbox"] {
   background: none;
   font-size: 0.78rem;
   color: var(--muted);
-  padding: 0.4rem 0.2rem;
+  padding: 0.4rem 0;
 }
 .tabs button span {
   font-size: 1.3rem;
@@ -754,6 +766,8 @@ input[type="checkbox"] {
 #nav-overview {
   --area: var(--accent);
 }
+#tab-house,
+#nav-house,
 #tab-cash,
 #nav-add,
 #add-switch,
@@ -792,34 +806,27 @@ input[type="checkbox"] {
 #wealth-card {
   --kpi: var(--accent);
 }
-#invest-card {
-  --kpi: var(--area-depot);
+/* Abkürzungen von der Übersicht in die vier Ansichten des Investments */
+.area-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.area-links button {
+  padding: 0.5rem 0.2rem;
+  border-color: var(--rule-strong);
+  border-left: 4px solid var(--area-depot);
+  background: var(--paper);
+  font-weight: 600;
 }
 #house-card,
+#assets-card,
 #cash-form {
   --kpi: var(--area-household);
 }
 #tax-card {
   --kpi: var(--area-tax);
-}
-/* Depots wie die Kacheln am PC: Beta, Alpha, Krypto (gelb) und das Kinderdepot gestrichelt, weil es nicht mitzählt. */
-.rows > li.invest-row {
-  border-left: 4px solid var(--kpi-row, var(--rule-strong));
-  padding-left: 0.7rem;
-  margin-top: 0.4rem;
-}
-.invest-beta {
-  --kpi-row: var(--series-1);
-}
-.invest-alpha {
-  --kpi-row: var(--series-2);
-}
-.invest-krypto {
-  --kpi-row: var(--area-crypto);
-}
-.rows > li.invest-child {
-  --kpi-row: var(--series-3);
-  border-left-style: dashed;
 }
 .plus {
   color: var(--positive);
@@ -827,7 +834,8 @@ input[type="checkbox"] {
 .minus {
   color: var(--negative);
 }
-.tabs button[aria-pressed="true"] {
+.tabs button[aria-pressed="true"],
+.top-nav button[aria-pressed="true"] {
   background: var(--primary);
   background: color-mix(in srgb, var(--area, var(--accent)) 32%, var(--paper));
   color: var(--ink-strong);
@@ -872,29 +880,13 @@ input[type="checkbox"] {
   display: block;
   color: var(--muted);
 }
-button.link {
-  min-height: 44px;
-  padding: 0.2rem 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-button.back {
-  min-height: 44px;
-  margin: 0.2rem 0 0.2rem;
-  padding: 0.3rem 0.9rem;
-  border-radius: 999px;
-  background: var(--paper);
-  border-color: var(--rule-strong);
-}
 button.wide {
   display: block;
   width: 100%;
   margin: 0.4rem 0;
 }
-#tab-invest {
+#tab-invest,
+#nav-invest {
   --area: var(--area-depot);
 }
 .depot-card {
@@ -1285,30 +1277,7 @@ button.wide {
   padding-left: 1.2rem;
 }
 
-/* Investment (mobile-invest.mjs, 08.12.2026): Abkürzungen auf der Übersicht, vier Unterreiter, kurze Karten. */
-.invest-links {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.35rem;
-  margin-top: 0.6rem;
-}
-.invest-links button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.1rem;
-  min-height: 56px;
-  padding: 0.35rem 0.1rem;
-  border-radius: 12px;
-  border-color: var(--rule-strong);
-  background: var(--paper);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.invest-links button span {
-  font-size: 1.15rem;
-  line-height: 1;
-}
+/* Investment (mobile-invest.mjs, 08.12.2026): vier Unterreiter, kurze Karten. */
 .seg-4 {
   grid-template-columns: repeat(4, 1fr);
 }
@@ -1317,8 +1286,7 @@ button.wide {
   font-size: 0.86rem;
 }
 @media (max-width: 359px) {
-  .seg-4,
-  .invest-links {
+  .seg-4 {
     grid-template-columns: repeat(2, 1fr);
   }
 }

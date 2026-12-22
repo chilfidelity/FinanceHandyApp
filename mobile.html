@@ -20,8 +20,17 @@
   <body>
     <header class="top">
       <img src="favicon.svg" width="28" height="28" alt="" />
-      <b>Phinance<span class="dot" aria-hidden="true">.</span></b>
-      <span id="sync-state" class="sync-state" role="status" aria-live="polite"></span>
+      <div class="brand">
+        <b>Phinance<span class="dot" aria-hidden="true">.</span></b>
+        <span id="sync-state" class="sync-state" role="status" aria-live="polite"></span>
+      </div>
+      <!-- Gehört zu keinem Bereich: Fragen und Einstellungen stehen oben, die Leiste unten gehört den Bereichen. -->
+      <nav id="top-nav" class="top-nav" aria-label="Fragen und Einstellungen" hidden>
+        <button id="nav-ask" type="button" aria-pressed="false">Fragen</button>
+        <button id="nav-settings" type="button" aria-pressed="false" aria-label="Einstellungen">
+          <span aria-hidden="true">⚙</span>
+        </button>
+      </nav>
     </header>
     <p id="banner" class="banner" role="alert" hidden></p>
     <main>
@@ -114,30 +123,34 @@
           <button id="reveal" type="button" class="reveal" aria-pressed="false" hidden>Beträge zeigen</button>
         </div>
         <p id="overview-empty" class="muted"></p>
+        <!-- Nur eine Zahl. Was dahintersteht, zeigt jeder Bereich für sich. -->
         <article id="wealth-card" class="card" hidden>
           <h2>Vermögen</h2>
           <p class="big" id="wealth-net"></p>
-          <ul id="wealth-kinds" class="rows"></ul>
           <p id="wealth-note" class="muted"></p>
-        </article>
-        <article id="invest-card" class="card" hidden>
-          <h2>Investment</h2>
-          <p class="big" id="invest-total"></p>
-          <p id="invest-sum" class="muted"></p>
-          <ul id="invest-rows" class="rows"></ul>
-          <p id="invest-note" class="muted"></p>
-          <!-- Abkürzungen in den Bereich Investment (mobile-invest.mjs): je Ansicht ein Tipp. -->
-          <div class="invest-links" role="group" aria-label="Investment öffnen">
-            <button id="open-depot" type="button"><span aria-hidden="true">▤</span>Depot</button>
-            <button id="open-market" type="button"><span aria-hidden="true">☀</span>Markt</button>
-            <button id="open-watch" type="button"><span aria-hidden="true">☆</span>Watchlist</button>
-            <button id="open-plan" type="button"><span aria-hidden="true">◎</span>Zielplan</button>
+          <!-- Abkürzungen ohne Zahlen: je Ansicht im Investment eine Berührung. Die Bereiche selbst stehen in der Leiste. -->
+          <div class="area-links" role="group" aria-label="Investment öffnen">
+            <button id="open-depot" type="button">Depot</button>
+            <button id="open-market" type="button">Markt</button>
+            <button id="open-watch" type="button">Watchlist</button>
+            <button id="open-plan" type="button">Zielplan</button>
           </div>
         </article>
+        <article id="tax-card" class="card" hidden>
+          <h2>Steuer: Erinnerungen</h2>
+          <p class="muted">Nur zum Erinnern. Die Steuer machst du am PC.</p>
+          <ul id="tax-rows" class="rows"></ul>
+        </article>
+      </section>
+
+      <!-- Haushalt: eigener Bereich, ohne Depot und Krypto. -->
+      <section id="tab-house" class="tab" hidden>
+        <h1>Haushalt</h1>
+        <p id="house-empty" class="muted"></p>
         <article id="house-card" class="card" hidden>
           <div class="month-head">
             <button id="house-prev" type="button" class="month-step" aria-label="Vormonat">‹</button>
-            <h2 id="house-title">Haushalt</h2>
+            <h2 id="house-title">Monat</h2>
             <button id="house-next" type="button" class="month-step" aria-label="Nächster Monat">›</button>
             <button
               id="house-info"
@@ -180,10 +193,10 @@
             <ul id="house-bookings" class="rows"></ul>
           </details>
         </article>
-        <article id="tax-card" class="card" hidden>
-          <h2>Steuer: Erinnerungen</h2>
-          <p class="muted">Nur zum Erinnern. Die Steuer machst du am PC.</p>
-          <ul id="tax-rows" class="rows"></ul>
+        <article id="assets-card" class="card" hidden>
+          <h2>Konten und weitere Werte</h2>
+          <ul id="assets-rows" class="rows"></ul>
+          <button id="assets-reveal" type="button" class="reveal" aria-pressed="false">Beträge zeigen</button>
         </article>
       </section>
 
@@ -338,9 +351,8 @@
       </section>
 
       <!-- Investment (mobile-invest.mjs, 08.12.2026): vier Unterreiter statt einer langen Seite, kurze Karten,
-           Erklärungen hinter „i“, Details zum Aufklappen. Gehört zur Übersicht (die Leiste unten bleibt dort). -->
+           Erklärungen hinter „i“, Details zum Aufklappen. Eigener Bereich in der Leiste unten, ohne Haushaltszahlen. -->
       <section id="tab-invest" class="tab" hidden>
-        <button id="invest-back" type="button" class="back">← Übersicht</button>
         <h1>Investment</h1>
         <nav class="seg seg-4" aria-label="Investment-Ansichten">
           <button id="seg-depot" type="button" aria-pressed="true">Depot</button
@@ -448,9 +460,9 @@
     <nav id="tabs" class="tabs" aria-label="Bereiche" hidden>
       <button id="nav-overview" type="button" aria-pressed="true"><span aria-hidden="true">◎</span>Übersicht</button>
       <button id="nav-add" type="button" aria-pressed="false"><span aria-hidden="true">＋</span>Erfassen</button>
-      <button id="nav-ask" type="button" aria-pressed="false"><span aria-hidden="true">?</span>Fragen</button>
+      <button id="nav-house" type="button" aria-pressed="false"><span aria-hidden="true">⌂</span>Haushalt</button>
       <button id="nav-shop" type="button" aria-pressed="false"><span aria-hidden="true">✓</span>Einkauf</button>
-      <button id="nav-settings" type="button" aria-pressed="false"><span aria-hidden="true">⚙</span>Einstellungen</button>
+      <button id="nav-invest" type="button" aria-pressed="false"><span aria-hidden="true">▤</span>Investment</button>
     </nav>
   </body>
 </html>

@@ -21,6 +21,13 @@ export function owners(book, year, id) {
     )
   ];
 }
+/** @brief Gehört ein Beleg in diesen Steuerbereich? Freigaben für den gemeinsamen Fall gelten nur im jeweiligen Jahr. */
+export function visibleIn(book, scope, year, id) {
+  return (
+    owners(book, year, id).includes(scope) ||
+    (scope === "Gemeinsam" && Boolean(model(book).joint?.[year]?.includes(id)))
+  );
+}
 /** @brief Liefert genau die Belege eines Falls. Gemeinsame Freigaben gelten nur im gewählten Jahr. */
 export function scopedBook(book, scope) {
   if (scope === "Gesamtakte") return book;
@@ -28,9 +35,7 @@ export function scopedBook(book, scope) {
   const family = model(book);
   family.cases ??= {};
   const state = (family.cases[scope] ??= { status: {}, deadlines: {}, checks: {}, allowances: {}, notes: [] });
-  function visible(year, id) {
-    return owners(book, year, id).includes(scope) || (scope === "Gemeinsam" && family.joint?.[year]?.includes(id));
-  }
+  const visible = (year, id) => visibleIn(book, scope, year, id);
   const work = { ...blankWork(), ...state };
   work.sources = book.work.sources.filter((x) => visible(effectiveYear(x), x.id));
   work.facts = book.work.facts.filter((x) => visible(x.year, x.id));
