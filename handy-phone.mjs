@@ -29,6 +29,7 @@ import { checkCash } from "./cash.mjs";
 import { KINDS } from "./security-names.mjs";
 import { checkTaskText } from "./assistant.mjs";
 import { checkReason, investViewsOf, planChange } from "./handy-invest-view.mjs";
+import { checkPhoneReport } from "./handy-market.mjs";
 
 const QUEUE = "lokal:warteschlange",
   CACHE = "lokal:journale";
@@ -78,6 +79,8 @@ function investDepot(d, name = clean(d?.name, 40)) {
             gain: cents(p.gain), // erst ab Fassung 3 der Übersicht, sonst null
             // Anlageform und Währung als Tags, nur wenn bekannt; ältere Übersichten haben sie nicht.
             ...(KINDS.includes(p.kind) ? { kind: p.kind } : {}),
+            // Stückzahl eines Kryptowerts, ab Fassung 9.
+            ...(Number.isFinite(p.amount) && p.amount > 0 ? { amount: p.amount } : {}),
             ...(typeof p.currency === "string" && /^[A-Z]{3}$/.test(p.currency) ? { currency: p.currency } : {})
           }
         ];
@@ -436,6 +439,11 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
       });
       return change;
     },
+    /** Bericht des Markt-Agenten vom Handy: geprüft wie am PC, geht mit dem nächsten Abgleich dorthin. */
+    async addMarket(report) {
+      const { device } = await secrets();
+      await push({ type: "market", id: newId(device), report: checkPhoneReport(report, now()) });
+    },
     /** Einkaufsliste ändern: add (text), check, uncheck, remove (id). Gibt eine Meldung zurück. */
     async shop(action, value) {
       const { device } = await secrets(),
@@ -712,8 +720,22 @@ export function phoneEngine({ store, kv, now = monotonicClock() }) {
             by: e.by,
             state
           }));
+      // Marktberichte vom Handy, die der PC noch nicht übernommen hat, ältester zuerst.
+      const reportsOf = (entries, state) =>
+        entries
+          .filter((e) => e?.type === "market")
+          .flatMap((e) => {
+            try {
+              return [{ ...checkPhoneReport(e.report, now()), state }];
+            } catch {
+              return [];
+            }
+          });
       return {
         overview,
+        reports: [...reportsOf(sentEntries, "gesendet"), ...reportsOf(list, "wartet")].sort((a, b) =>
+          a.stand.localeCompare(b.stand)
+        ),
         notes: [...notesOf(list, "wartet"), ...notesOf(sentEntries, "gesendet")],
         // Älteste zuerst, damit beim Anwenden die jüngste Änderung gilt.
         noteChanges: [...changesOf(sentEntries, "gesendet"), ...changesOf(list, "wartet")],

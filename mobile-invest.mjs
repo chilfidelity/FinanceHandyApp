@@ -6,6 +6,8 @@
  *
  * Die Daten kommen geprüft aus handy-phone.mjs (investmentOf) und handy-invest-view.mjs (investViewsOf). Geändert wird
  * nur der Zielplan, mit derselben Prüfung wie am PC; die Änderung geht über den Abgleich an den PC (engine.changePlan).
+ * Ohne PC (22.12.2026, handy-market.mjs): Markt-Agent und Score laufen mit Philipps eigenem API-Schlüssel, nur auf Klick
+ * nach der Kostenobergrenze; der Bericht geht an den PC (engine.addMarket). Krypto-Kurse sind nur Anzeige.
  * Keine Anlageberatung: Score und Zielplan sind Philipps eigene Einordnung und Planung, der Markt-Agent beschreibt nur.
  */
 import { tag, action } from "./dom.mjs";
@@ -32,6 +34,16 @@ import {
   scoreFits,
   seriesChange
 } from "./handy-invest-view.mjs";
+import {
+  coinPrices,
+  dollars,
+  liveCrypto,
+  marketCeiling,
+  marketRequest,
+  newestAgent,
+  newestScore,
+  runMarket
+} from "./handy-market.mjs";
 import { FULL, percentText } from "./target-plan.mjs";
 import { dateTimeText, monthText as sharedMonth, isoInText } from "./display-names.mjs";
 
@@ -46,11 +58,12 @@ const INFO = {
   market:
     "Marktlage: Markt-Ampel aus der Arbeitsmappe und der Trend der Liquidität, nur eine Beschreibung der Linien. " +
     "Markt-Agent: Meldungen und Risiken zu deinen Positionen mit Quellen. Er ist kein Anlageberater und sagt nicht " +
-    "kaufen, behalten oder verkaufen. Einen neuen Lauf startest du am PC (Investment › Watchlist).",
+    "kaufen, behalten oder verkaufen. Vom Handy läuft er mit deinem API-Schlüssel und sucht im Web. Hinaus gehen nur " +
+    "die Namen der Positionen, keine Beträge. Der Bericht geht beim nächsten Abgleich an den PC.",
   watch:
     "Dein eigener Score 0 bis 10: Gewinnstetigkeit bis 4, Wachstum bis 3, KGV bis 3. Höchster Score zuerst. Er ordnet " +
     "nur nach deinen Kriterien und ist keine Kauf- oder Verkaufsempfehlung. Er gilt nur für Aktien, nicht für ETF, " +
-    "Anleihe & Co. Pflegen kannst du ihn am PC.",
+    "Anleihe & Co. „Score berechnen“ lässt deine KI Zahlen mit Quelle suchen; übernehmen kannst du den Vorschlag am PC.",
   plan:
     "Dein Zielplan für Beta gegen den Ist-Stand. Der Balken ist der Ist-Anteil, der Strich dein Ziel. „fehlt“ und " +
     "„über Ziel“ sind reine Rechnung mit deinem Plan, keine Empfehlung. Neue Ziele gehen beim nächsten Abgleich an " +
@@ -160,15 +173,21 @@ function goalRow(name, actualShare, target, actual, soll, scale, note = "") {
  * @brief Verdrahtet den Bereich Investment (tab-invest).
  * @param engine Abgleich des Handys (changePlan)
  * @param changed() nach einer Änderung: neu zeichnen und bald senden
+ * @param ai KI am Handy: {key() → Promise Schlüssel oder "", model(), price(), cost(usage), problem(status, body)};
+ *   ohne ai bietet die Ansicht keinen Lauf an
  * @return {draw(view), wipe()}
  */
-export function mountInvest(el, { engine, changed }) {
+export function mountInvest(el, { engine, changed, ai = null }) {
   let view = null,
     segment = "depot",
     depot = "",
     filter = "Alle",
     kindFilter = "Alle", // Anlageklasse in der Watchlist
     editing = null, // {inputs, reason, error} während „Ziele ändern“
+    hasKey = false,
+    // Lauf der KI: target "" für die Positionen, sonst der Name des Kandidaten; phase ask, run, done oder error
+    run = null,
+    prices = { data: null, busy: false, error: "" },
     shown = {}; // je Reiter der zuletzt gezeichnete Stand: nur bei Änderung neu zeichnen (Aufgeklapptes bleibt offen)
 
   for (const code of Object.keys(SEGMENTS))
@@ -193,6 +212,122 @@ export function mountInvest(el, { engine, changed }) {
     el("invest-" + code).replaceChildren(...build());
   }
 
+  // --- Lauf der KI: erst Umfang und Kostenobergrenze, dann der Klick, der sendet
+  function ask(target, names) {
+    try {
+      const job = marketRequest(names);
+      run = { target, phase: "ask", job, budget: marketCeiling(job, ai.price()) };
+    } catch (error) {
+      run = { target, phase: "error", text: error.message };
+    }
+    drawAll();
+  }
+  async function start() {
+    const mine = run,
+      controller = new AbortController();
+    Object.assign(mine, { phase: "run", text: "Die KI sucht im Web …", controller });
+    drawAll();
+    // Geht der Bildschirm aus, trennt das Handy die Verbindung: solange der Lauf dauert, bleibt er an, wenn es geht.
+    const awake = await globalThis.navigator?.wakeLock?.request("screen").catch(() => null);
+    try {
+      const { report, usd } = await runMarket({
+        job: mine.job,
+        budget: mine.budget,
+        model: ai.model(),
+        key: await ai.key(),
+        costOf: ai.cost,
+        problemOf: ai.problem,
+        signal: controller.signal,
+        onSearch(n) {
+          mine.text = `Die KI sucht im Web … ${n} ${n === 1 ? "Suche" : "Suchen"} bisher.`;
+          const line = el("tab-invest").querySelector("[data-run]");
+          if (line) line.textContent = mine.text;
+        }
+      });
+      await engine.addMarket(report);
+      Object.assign(mine, {
+        phase: "done",
+        text: `Fertig, Kosten etwa ${dollars(usd)}. Der PC bekommt es beim nächsten Abgleich.`
+      });
+    } catch (error) {
+      Object.assign(mine, { phase: "error", text: error.message });
+    } finally {
+      awake?.release().catch(() => {});
+      mine.controller = null;
+    }
+    await changed();
+  }
+  /** Knopf, Rückfrage oder Stand des Laufs für ein Ziel. */
+  function agentBox(target, label, names) {
+    const box = tag("div", null, "agent-run"),
+      mine = run?.target === target ? run : null;
+    if (!hasKey) {
+      box.append(
+        tag("p", "Mit deinem API-Schlüssel (Einstellungen › Assistent) geht das auch hier, ohne PC.", "muted")
+      );
+      return box;
+    }
+    if (mine?.phase === "ask") {
+      const sent = [...mine.job.positionen, ...mine.job.watchlist].map((item) => item.name),
+        buttons = tag("div", null, "row-actions"),
+        go = action("Jetzt starten", start);
+      go.className = "primary";
+      buttons.append(
+        go,
+        action("Abbrechen", () => {
+          run = null;
+          drawAll();
+        })
+      );
+      box.append(
+        tag(
+          "p",
+          `Kostet geschätzt höchstens ${dollars(mine.budget)}, meist deutlich weniger. Phinance dabei offen lassen.`
+        ),
+        tag(
+          "p",
+          (sent.length === 1 ? "An deine KI geht nur der Name: " : "An deine KI gehen nur diese Namen: ") +
+            sent.join(", "),
+          "muted"
+        ),
+        buttons
+      );
+      return box;
+    }
+    if (mine?.phase === "run") {
+      const line = tag("p", mine.text);
+      line.setAttribute("role", "status");
+      line.dataset.run = "";
+      box.append(
+        line,
+        action("Abbrechen", () => mine.controller?.abort())
+      );
+      return box;
+    }
+    if (mine) {
+      const line = tag("p", mine.text, mine.phase === "error" ? "error" : "ok");
+      line.setAttribute("role", "status");
+      box.append(line);
+    }
+    const button = action(label, () => ask(target, names));
+    button.disabled = run?.phase === "run"; // ein Lauf nach dem anderen
+    box.append(button);
+    return box;
+  }
+  /** Was in den Zeichen-Schlüssel eines Reiters gehört, damit er bei jedem Schritt des Laufs neu entsteht. */
+  const runKey = () => [hasKey, run?.target, run?.phase, run?.phase === "run" ? "" : run?.text];
+
+  async function loadPrices() {
+    prices = { ...prices, busy: true, error: "" };
+    drawAll();
+    try {
+      prices = { data: await coinPrices(), busy: false, error: "" };
+    } catch (error) {
+      prices = { ...prices, busy: false, error: error.message };
+    }
+    if (view) drawAll();
+  }
+
   // --- Depot: Wahl je Depot, Wert, Verlauf, größte Positionen
   function depotsOf(invest) {
     if (!invest) return [];
@@ -213,7 +348,7 @@ export function mountInvest(el, { engine, changed }) {
     if (!all.some((x) => x.title === depot)) depot = all[0]?.title || "";
     // Selbst eingetragene Anlagen zählen im Vermögen, aber in keinem Depot: Dann steht auch diese Summe hier.
     const inWealth = wealthOf(view?.overview).invest;
-    paint("depot", [invest, views?.series, depot, inWealth], () => {
+    paint("depot", [invest, views?.series, depot, inWealth, prices.data?.at, prices.busy, prices.error], () => {
       if (!invest)
         return [
           tag(
@@ -284,6 +419,8 @@ export function mountInvest(el, { engine, changed }) {
         ),
         tag("p", euros(d.value), "big")
       );
+      const live = found.kind === "krypto" && prices.data ? liveCrypto(d, prices.data) : null;
+      if (found.kind === "krypto" && d.positions.some((p) => p.amount)) card.append(priceBox(d, live));
       const points = views?.series?.[found.key];
       if (points) {
         const change = seriesChange(points);
@@ -311,6 +448,12 @@ export function mountInvest(el, { engine, changed }) {
           if (p.share !== null) info.append(" · ");
           info.append(tag("span", "G/V " + signed(p.gain), tone(p.gain)));
         }
+        const now = live?.rows.get(p.name);
+        if (now) {
+          if (info.childNodes.length) info.append(" · ");
+          info.append("jetzt " + euros(now.cents));
+          if (now.day !== null) info.append(" · 24 Std. ", tag("span", signedPercent(now.day), tone(now.day)));
+        }
         if (info.childNodes.length) li.append(info);
         return li;
       };
@@ -328,6 +471,40 @@ export function mountInvest(el, { engine, changed }) {
       out.push(card);
       return out;
     });
+  }
+
+  /** Krypto zu aktuellen Kursen: Knopf, darunter der neue Wert. Gespeichert wird nichts. */
+  function priceBox(d, live) {
+    const box = tag("div", null, "agent-run");
+    if (live) {
+      const line = tag("p", null, "spark-text");
+      line.append(
+        "Jetzt etwa ",
+        tag("b", euros(live.cents)),
+        " (",
+        tag("span", signed(live.change), tone(live.change)),
+        " seit dem Stand)"
+      );
+      box.append(
+        line,
+        tag(
+          "p",
+          `Kurse von CoinGecko, ${stampText(prices.data.at)}, für ${live.priced} von ${live.count} Werten. Stückzahlen ` +
+            (d.asOf ? "vom " + dayText(d.asOf) : "vom letzten Stand") +
+            ". Nur Anzeige.",
+          "muted"
+        )
+      );
+    } else if (prices.data) box.append(tag("p", "Für diese Werte gibt es dort keinen passenden Kurs.", "muted"));
+    if (prices.error) {
+      const line = tag("p", prices.error, "error");
+      line.setAttribute("role", "status");
+      box.append(line);
+    }
+    const button = action(prices.busy ? "Kurse kommen …" : "Kurse aktualisieren", loadPrices);
+    button.disabled = prices.busy;
+    box.append(button);
+    return box;
   }
 
   // --- Markt: Marktlage und Markt-Agent
@@ -355,7 +532,8 @@ export function mountInvest(el, { engine, changed }) {
     return tile;
   }
   function drawMarket(views) {
-    paint("market", views?.market ?? null, () => {
+    const agent = views?.market ? newestAgent(view?.reports, views.market.agent) : null;
+    paint("market", [views?.market ?? null, agent, runKey()], () => {
       const market = views?.market;
       if (!market) return [tag("p", "Die Marktlage kommt mit der nächsten Übersicht vom PC.", "muted")];
       const lage = tag("article", null, "card market-card");
@@ -385,17 +563,22 @@ export function mountInvest(el, { engine, changed }) {
       );
       lage.append(tiles);
       const out = [lage],
-        agent = market.agent,
         box = tag("article", null, "card agent-card");
       box.append(tag("h2", "Markt-Agent"));
-      if (!agent) {
+      if (agent)
         box.append(
-          tag("p", "Noch kein Bericht. Den Markt-Agenten startest du am PC unter Investment › Watchlist.", "muted")
+          tag(
+            "p",
+            "Stand " + (stampText(agent.stand) || "unbekannt") + (agent.state ? " · vom Handy, noch nicht am PC" : ""),
+            "muted"
+          )
         );
+      else box.append(tag("p", "Noch kein Bericht.", "muted"));
+      if (ai && market.job.length) box.append(agentBox("", "Positionen prüfen lassen", { positions: market.job }));
+      if (!agent) {
         out.push(box);
         return out;
       }
-      box.append(tag("p", "Stand " + (stampText(agent.stand) || "unbekannt"), "muted"));
       // Stufen auf einen Blick: Anzahl je Stufe, die Farbe steht nie allein.
       const counts = tag("ul", null, "level-counts");
       counts.setAttribute("aria-label", "Stufen");
@@ -433,8 +616,8 @@ export function mountInvest(el, { engine, changed }) {
             line.append(tag("b", title + ": "), p[field]);
             details.append(line);
           }
-        if (p.share !== null) details.append(tag("p", percent(p.share) + " deiner Positionen", "muted"));
-        else details.append(tag("p", "nicht mehr im Bestand", "muted"));
+        if (Number.isFinite(p.share)) details.append(tag("p", percent(p.share) + " deiner Positionen", "muted"));
+        else if (p.share === null) details.append(tag("p", "nicht mehr im Bestand", "muted"));
         if (p.sources.length) {
           const sources = tag("ul", null, "sources");
           sources.append(...p.sources.map((s) => tag("li", isoInText(s))));
@@ -462,7 +645,8 @@ export function mountInvest(el, { engine, changed }) {
     if (filter !== "Alle" && !statuses.includes(filter)) filter = "Alle";
     const kinds = KINDS.filter((k) => items.some((w) => w.kind === k));
     if (kindFilter !== "Alle" && !kinds.includes(kindFilter)) kindFilter = "Alle";
-    paint("watch", [items, filter, kindFilter], () => {
+    const own = items.map((w) => newestScore(view?.reports, w.job)?.stand);
+    paint("watch", [items, filter, kindFilter, own, runKey()], () => {
       const box = tag("article", null, "card watch-card");
       box.append(...head("Watchlist", INFO.watch, "info-watch"));
       if (!views) return [tag("p", "Die Watchlist kommt mit der nächsten Übersicht vom PC.", "muted")];
@@ -565,14 +749,20 @@ export function mountInvest(el, { engine, changed }) {
           w.quoteDate && "Stand " + dayText(w.quoteDate)
         ].filter(Boolean);
         if (figures.length) details.append(tag("p", figures.join(" · "), "muted"));
-        if (w.agent) {
+        const own = newestScore(view?.reports, w.job),
+          news = own ? { level: own.stufe, text: own.wichtig } : w.agent;
+        if (news) {
           const line = tag("p");
           line.append(
-            tag("span", LEVELS[w.agent.level], "market-level level-" + w.agent.level),
-            " " + (w.agent.text || "Markt-Agent ohne Meldung.")
+            tag("span", LEVELS[news.level], "market-level level-" + news.level),
+            " " + (news.text || "Markt-Agent ohne Meldung.")
           );
           details.append(line);
         }
+        if (own) details.append(...proposals(own));
+        if (ai && w.job) details.append(agentBox(w.job, "Score berechnen", { watch: [w.job] }));
+        // Nach einem Schritt des Laufs entsteht die Liste neu: Der betroffene Kandidat bleibt offen.
+        if (run && run.target === w.job && w.job) details.open = true;
         if (w.note) details.append(tag("p", w.note));
         li.append(details);
         rows.append(li);
@@ -580,6 +770,32 @@ export function mountInvest(el, { engine, changed }) {
       box.append(rows);
       return [box];
     });
+  }
+
+  /** Vorgeschlagene Score-Teile vom Handy: mit Grund und Quelle, übernommen wird am PC. */
+  function proposals(own) {
+    const list = tag("ul", null, "sources");
+    for (const [part, { label, max }] of Object.entries(PARTS)) {
+      const p = own.vorschlag[part];
+      if (p)
+        list.append(
+          tag(
+            "li",
+            `${label} ${p.punkte}/${max}: ${p.grund} (${new URL(p.url).hostname.replace(/^www\./, "")}, ${dayText(p.datum)})`
+          )
+        );
+      else list.append(tag("li", `${label} offen: ${own.offen[part] || "keine belastbare Zahl gefunden"}`));
+    }
+    const sum = Object.values(own.vorschlag).reduce((s, p) => s + p.punkte, 0),
+      complete = Object.keys(own.vorschlag).length === Object.keys(PARTS).length;
+    return [
+      tag(
+        "p",
+        (complete ? `Vorschlag vom Handy: ${sum}/10.` : "Vorschlag vom Handy, unvollständig.") +
+          " Übernehmen kannst du ihn am PC."
+      ),
+      list
+    ];
   }
 
   // --- Zielplan: Soll gegen Ist, „Ziele ändern“ mit Prüfung wie am PC
@@ -751,14 +967,17 @@ export function mountInvest(el, { engine, changed }) {
 
   return {
     /** Zeichnet alle Reiter neu, aber nur, was sich geändert hat. view: engine.view() (Übersicht, wartende Änderungen). */
-    draw(next) {
+    async draw(next) {
       view = next;
-      if (view) drawAll(); // auch ohne Übersicht: Jeder Reiter sagt dann, woher seine Daten kommen
+      hasKey = Boolean(ai && (await ai.key()));
+      if (view && view === next) drawAll(); // auch ohne Übersicht: Jeder Reiter sagt dann, woher seine Daten kommen
     },
     /** Alles leeren, etwa beim Sperren: nichts bleibt im Dokument stehen. */
     wipe() {
       view = null;
       editing = null;
+      if (run?.phase !== "run") run = null; // ein laufender Auftrag endet normal, sein Bericht liegt verschlüsselt bereit
+      prices = { data: null, busy: false, error: "" };
       depot = "";
       filter = "Alle";
       kindFilter = "Alle";

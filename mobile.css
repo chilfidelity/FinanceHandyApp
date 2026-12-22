@@ -1200,7 +1200,8 @@ button.wide {
 .ask-chat .ask-log {
   margin-top: 0.4rem;
 }
-.ask-chat .row-actions {
+.ask-chat .row-actions,
+.agent-run .row-actions {
   display: flex;
   gap: 0.6rem;
   flex-wrap: wrap;
@@ -1473,6 +1474,14 @@ button.wide {
 .agent-row details[open] summary::after,
 .watch-row details[open] summary::after {
   transform: rotate(90deg);
+}
+.agent-run {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.8rem;
+}
+.agent-run p {
+  margin: 0;
 }
 .agent-name {
   font-weight: 600;

@@ -94,6 +94,10 @@ function marketOf(raw) {
       global: line(raw.liquidity?.global),
       m2: line(raw.liquidity?.m2)
     },
+    // Ab Fassung 9: Namen, die der Markt-Agent vom Handy aus prüfen darf.
+    job: list(raw.job, 20)
+      .map((name) => text(name, 80))
+      .filter(Boolean),
     agent: agent
       ? {
           stand: text(agent.stand, 30),
@@ -135,6 +139,7 @@ function watchOf(raw) {
     return [
       {
         name,
+        job: text(w.job, 80),
         area: text(w.area, 60),
         depot: text(w.depot, 10),
         status: Object.hasOwn(STATUS, w.status) ? w.status : "beobachten",

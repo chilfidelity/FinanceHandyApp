@@ -31,7 +31,9 @@ import {
   checkQuestion,
   cleanKey,
   keyProblem,
+  costCents,
   costText,
+  problemText,
   loadKey,
   packText,
   rowsOf,
@@ -289,7 +291,15 @@ function go(name) {
 const invest = mountInvest(el, {
   engine,
   // Zielplan geändert: sofort neu zeichnen, kurz danach senden (wie jede Änderung am Handy).
-  changed: () => write(() => "")
+  changed: () => write(() => ""),
+  // Markt-Agent, Score am Handy: derselbe Schlüssel und dasselbe Modell wie beim Assistenten.
+  ai: {
+    key: () => loadKey(kv),
+    model: () => chosenModel(),
+    price: () => MODELS[chosenModel()],
+    cost: (usage) => costCents(usage, chosenModel()),
+    problem: problemText
+  }
 });
 const overview = mountOverview(el);
 
@@ -756,12 +766,14 @@ function mountAsk() {
       keyNote(error.message, false);
     }
     await drawAsk();
+    await invest.draw(view);
   };
   el("ask-key-forget").onclick = async () => {
     if (!confirm("API-Schlüssel von diesem Handy löschen?")) return;
     await saveKey(kv, "");
     keyNote("Gelöscht.", true);
     await drawAsk();
+    await invest.draw(view);
   };
 }
 
