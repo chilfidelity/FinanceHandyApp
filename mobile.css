@@ -1658,3 +1658,8 @@ button:disabled {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* Im Hintergrund verdeckt, damit die App-Übersicht des Handys nichts zeigt (mobile.mjs). */
+body.covered main {
+  visibility: hidden;
+}

@@ -6,7 +6,7 @@
     <!-- Strenge Regeln wie am PC. Ausnahmen: Google Drive (googleapis.com) für den Austauschordner, Claude-API (api.anthropic.com) für den Assistenten. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.googleapis.com https://api.anthropic.com https://api.coingecko.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://api.anthropic.com https://api.coingecko.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#eef0f3" />
@@ -321,6 +321,10 @@
         <article class="card">
           <h2>App-Sperre</h2>
           <form id="pin-change-form">
+            <label
+              >Bisherige PIN
+              <input id="pin-old" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />
+            </label>
             <label
               >Neue PIN
               <input id="pin-change" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]*" />

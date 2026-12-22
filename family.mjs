@@ -85,7 +85,8 @@ export function mergeContribution(book, packet) {
   for (const l of packet.links) {
     if (book.links.some((x) => x.id === l.id && x.year === l.year && x.scope === l.scope)) continue;
     book.originals.set(l.id, packet.originals.get(l.id));
-    book.links.push({ ...l });
+    // Nur diese Felder: Ein fremdes Paket darf keine weiteren mitbringen (etwa ein anderes zugeordnetes Jahr).
+    book.links.push({ id: l.id, name: l.name, scope: l.scope, year: l.year });
     added++;
   }
   return added;

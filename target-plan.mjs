@@ -537,11 +537,21 @@ export function describeChange(before, after) {
   const lines = [];
   for (const b of after) {
     const was = old.get(b.id);
-    if (!was) lines.push("neu „" + b.name + "“ " + percentText(b.target));
-    else {
+    if (!was) {
+      const what = [b.product, b.isin && "ISIN " + b.isin, b.wkn && "WKN " + b.wkn].filter(Boolean).join(", ");
+      lines.push("neu „" + b.name + "“ " + percentText(b.target) + (what ? " (" + what + ")" : ""));
+    } else {
       const parts = [];
       if (was.name !== b.name) parts.push("heißt künftig „" + b.name + "“");
       if (was.target !== b.target) parts.push(percentText(was.target) + " → " + percentText(b.target));
+      if ((was.product || "") !== (b.product || ""))
+        parts.push("Produkt „" + (was.product || "leer") + "“ → „" + (b.product || "leer") + "“");
+      for (const [key, label] of [
+        ["isin", "ISIN"],
+        ["wkn", "WKN"]
+      ])
+        if ((was[key] || "") !== (b[key] || ""))
+          parts.push(label + " " + (was[key] || "leer") + " → " + (b[key] || "leer"));
       if (was.klass !== b.klass) parts.push("Klasse „" + was.klass + "“ → „" + b.klass + "“");
       if (parts.length) lines.push("„" + was.name + "“ " + parts.join(", "));
     }

@@ -17,7 +17,16 @@ import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
 import { noteItems, phoneEngine, photoTarget } from "./handy-phone.mjs";
 import { lockDue, lockEngine } from "./handy-lock.mjs";
-import { DriveStore, accountEmail, authUrl, openToken, readAuthAnswer, renewDue, sealToken } from "./handy-store.mjs";
+import {
+  DriveStore,
+  accountEmail,
+  authUrl,
+  openToken,
+  readAuthAnswer,
+  renewDue,
+  revokeToken,
+  sealToken
+} from "./handy-store.mjs";
 import { GOOGLE_CLIENT_ID, DRIVE_SCOPE } from "./mobile-config.mjs";
 import { mountOverview } from "./mobile-overview.mjs";
 import { SEGMENTS, mountInvest } from "./mobile-invest.mjs";
@@ -166,7 +175,8 @@ async function learnAccount(fresh = false) {
   return false;
 }
 /** Vergisst Token und Konto auf diesem Handy (Anderes Konto, Entkoppeln). */
-async function forgetGoogle() {
+async function forgetGoogle({ revoke = false } = {}) {
+  if (revoke) await revokeToken(token());
   await keepToken(null);
   for (const key of [SIGNED, ACCOUNT, FAILED, TRIED]) remember(key, null);
   authNote = "";
@@ -787,6 +797,8 @@ function mountAsk() {
   };
 }
 
+// Formulare, in denen beim Neuzeichnen der Sperre gerade getippt werden kann.
+const UNLOCK_FORMS = ["unlock-form", "pin-setup-form", "pair-form"];
 function wipe() {
   el("drive-options").replaceChildren();
   el("drive-note").textContent = "";
@@ -794,6 +806,8 @@ function wipe() {
   view = null;
   chats = null; // liegt verschlüsselt im Handy, nach dem Entsperren neu gelesen
   opened.clear();
+  drafts.clear();
+  for (const form of document.querySelectorAll("main form")) if (!UNLOCK_FORMS.includes(form.id)) form.reset();
   el("ask-log").replaceChildren();
   el("ask-past-list").replaceChildren();
   taxShown = "";
@@ -844,12 +858,15 @@ async function draw() {
     return;
   }
   showTab(tab);
-  view = await engine.view();
+  const fresh = await engine.view();
+  if (!unlocked) return; // inzwischen gesperrt: nichts mehr in die Seite schreiben
+  view = fresh;
   drawOverview(view.overview);
   drawCash();
   drawShop();
   drawDocs();
   await drawAsk();
+  if (!unlocked) return wipe();
   el("device-info").textContent = `Gekoppelt für ${status.by}. Gerät ${status.device}.`;
   await refreshLock();
   el("sync-state").textContent = syncText();
@@ -1077,7 +1094,7 @@ function mount() {
     await saveChats(kv, []);
     chatId = null;
     await lock.reset();
-    await forgetGoogle();
+    await forgetGoogle({ revoke: true });
     unlocked = false;
     wipe();
     await draw();
@@ -1104,10 +1121,17 @@ function mount() {
     problem = "Offline";
     draw();
   });
+  // Auch in der App-Übersicht des Handys nichts zeigen, solange die App im Hintergrund ist.
+  const cover = (on) => document.body.classList.toggle("covered", on);
   addEventListener("pagehide", leave);
+  addEventListener("pageshow", () => cover(false));
   document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState === "hidden") return leave();
+    if (document.visibilityState === "hidden") {
+      cover(true);
+      return leave();
+    }
     if (unlocked && lockDue(hiddenAt, Date.now())) await lockNow();
+    cover(false);
     hiddenAt = null;
     remember(AWAY, null);
     // Token abgelaufen oder bald fällig: still erneuern statt „bitte anmelden“ (merkt sich den Weggang wie beim Verlassen).

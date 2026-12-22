@@ -76,16 +76,29 @@ export function mountLock(el, { lock, unlocked, forget }) {
   };
   el("pin-change-form").onsubmit = async (event) => {
     event.preventDefault();
-    const [pin, repeat] = [el("pin-change").value, el("pin-change-repeat").value];
-    el("pin-change").value = el("pin-change-repeat").value = "";
+    const [old, pin, repeat] = [el("pin-old").value, el("pin-change").value, el("pin-change-repeat").value];
+    el("pin-old").value = el("pin-change").value = el("pin-change-repeat").value = "";
     try {
-      await lock.setPin(pin, repeat);
+      await lock.changePin(old, pin, repeat);
       say("pin-change-note", "Neue PIN gespeichert.", true);
     } catch (error) {
       say("pin-change-note", error.message);
     }
   };
   el("finger-enroll").onclick = async () => {
+    const old = el("pin-old").value;
+    el("pin-old").value = "";
+    if (!old) {
+      say("pin-change-note", "Bitte zuerst oben deine bisherige PIN eingeben, dann noch einmal tippen.");
+      el("pin-old").focus();
+      return;
+    }
+    try {
+      await lock.unlock(old);
+    } catch (error) {
+      say("pin-change-note", error.message);
+      return;
+    }
     try {
       const made = await navigator.credentials.create({
         publicKey: {

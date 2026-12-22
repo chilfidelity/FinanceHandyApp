@@ -231,13 +231,27 @@ export function authUrl({ clientId, redirect, scope, state, silent = false, choo
     redirect_uri: redirect,
     response_type: "token",
     scope,
-    include_granted_scopes: "true",
     state
   });
   if (silent) params.set("prompt", "none");
   else if (choose) params.set("prompt", "select_account");
   if (hint && !choose) params.set("login_hint", hint);
   return AUTH_URL + "?" + params;
+}
+
+/**
+ * @brief Widerruft das Token bei Google (Entkoppeln), sonst gälte es noch bis zu einer Stunde. Google erlaubt hier
+ * keine lesbare Antwort; ohne Netz bleibt es beim Vergessen auf dem Gerät.
+ */
+export async function revokeToken(token, fetcher = (...args) => globalThis.fetch(...args)) {
+  if (!token) return;
+  try {
+    await fetcher("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      mode: "no-cors",
+      body: new URLSearchParams({ token })
+    });
+  } catch {}
 }
 
 /**

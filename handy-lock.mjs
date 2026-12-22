@@ -21,6 +21,9 @@ const PIN = "sperre:pin",
 export function checkNewPin(pin, repeat) {
   const value = String(pin ?? "");
   if (!/^\d{4,8}$/.test(value)) throw new Error("Die PIN hat 4 bis 8 Ziffern.");
+  const steps = [...value].slice(1).map((digit, i) => Number(digit) - Number(value[i]));
+  if ([0, 1, -1].some((step) => steps.every((s) => s === step)))
+    throw new Error("Diese PIN ist zu leicht zu erraten. Bitte keine gleichen oder fortlaufenden Ziffern.");
   if (value !== String(repeat ?? "")) throw new Error("Die beiden PINs sind verschieden. Bitte noch einmal.");
   return value;
 }
@@ -82,6 +85,12 @@ export function lockEngine({ kv, now = () => Date.now() }) {
         salt = crypto.getRandomValues(new Uint8Array(16));
       await kv.set(PIN, { salt, iterations: PIN_ITERATIONS, hash: await derive(value, salt, PIN_ITERATIONS) });
       await kv.del(FAILS);
+    },
+    /** Ändert die PIN. Ohne die bisherige geht es nicht: Wer das offene Handy kurz in der Hand hat, sperrt es sonst um. */
+    async changePin(old, pin, repeat) {
+      checkNewPin(pin, repeat);
+      await engine.unlock(old);
+      await engine.setPin(pin, repeat);
     },
     /** Noch zu wartende Millisekunden nach Fehlversuchen (0 = sofort möglich). */
     async waitLeft() {

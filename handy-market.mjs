@@ -230,6 +230,7 @@ export async function runMarket({
   let usd = 0,
     container = "",
     answer = "",
+    searched = 0,
     before = 0,
     done = false;
   const spent = () => (usd ? ` Bisher etwa ${dollars(usd)}.` : "");
@@ -252,7 +253,9 @@ export async function runMarket({
           messages,
           max_tokens: OUTPUT,
           stream: true,
-          tools: [{ type: "web_search_20260318", name: "web_search", max_uses: searchesOf(job) }],
+          tools: [
+            { type: "web_search_20260318", name: "web_search", max_uses: Math.max(1, searchesOf(job) - searched) }
+          ],
           ...(container ? { container } : {})
         })
       });
@@ -283,6 +286,7 @@ export async function runMarket({
       );
     }
     usd += costOf(message.usage) / 100 + SEARCH_USD * (message.usage.server_tool_use?.web_search_requests || 0);
+    searched += message.usage.server_tool_use?.web_search_requests || 0;
     container = message.container?.id || container;
     answer += message.content
       .filter((block) => block?.type === "text")
