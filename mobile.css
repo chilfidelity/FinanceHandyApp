@@ -450,6 +450,14 @@ main {
   width: 1.4rem;
   height: 1.4rem;
 }
+.tax-task span small {
+  display: block;
+  color: var(--muted);
+}
+.tax-task span small.late {
+  color: var(--warning);
+  font-weight: 600;
+}
 .tax-task.done span {
   text-decoration: line-through;
   color: var(--muted);

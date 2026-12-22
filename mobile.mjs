@@ -12,7 +12,7 @@
  * Skript; das Zugriffstoken gilt höchstens eine Stunde und liegt verschlüsselt nur in diesem Browser.
  */
 import { tag, action } from "./dom.mjs";
-import { euros, MAX_TASK } from "./assistant.mjs";
+import { dueText, euros, MAX_TASK } from "./assistant.mjs";
 import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
 import { noteItems, phoneEngine, photoTarget } from "./handy-phone.mjs";
@@ -407,7 +407,17 @@ function taskLine(year, who, key, item) {
   box.type = "checkbox";
   box.checked = item.done;
   box.onchange = () => changeNote(key, { year, who, text: item.text, action: box.checked ? "check" : "uncheck" });
-  label.append(box, tag("span", item.text));
+  const words = tag("span", item.text);
+  // Der Termin kommt vom PC und wird dort geändert.
+  if (item.due)
+    words.append(
+      tag(
+        "small",
+        item.done ? dueText(item.due) : dueText(item.due, today()),
+        !item.done && item.due <= today() ? "late" : ""
+      )
+    );
+  label.append(box, words);
   line.append(label);
   if (item.pending) line.append(tag("small", item.pending, "state-wait"));
   if (item.own) {

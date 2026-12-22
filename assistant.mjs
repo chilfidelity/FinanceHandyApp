@@ -32,8 +32,9 @@ export function yearTasks(work, year) {
     labels.push("Abgabestatus und Fälligkeit prüfen.", "Fehlende Nachweise zusammentragen.");
   }
   const tasks = [...new Set(labels)].map((text) => {
-    const key = JSON.stringify([year, text]);
-    return { text, key, done: Boolean(work.checks[key]) };
+    const key = JSON.stringify([year, text]),
+      due = work.notes.find((n) => n.year === year && n.text === text && n.due)?.due;
+    return { text, key, done: Boolean(work.checks[key]), ...(due ? { due } : {}) };
   });
   return [...tasks, ...reviewTasks(work, year)];
 }
@@ -63,11 +64,84 @@ export function checkTask(work, year, text) {
   if (yearTasks(work, task.year).some((t) => t.text === task.text)) throw new Error("Diesen Prüfpunkt gibt es schon.");
   return task;
 }
-/** @brief Legt einen Prüfpunkt nach checkTask an. @return {year, text} */
-export function addTask(work, year, text) {
-  const task = checkTask(work, year, text);
+/** @brief Legt einen Prüfpunkt nach checkTask an, auf Wunsch mit Termin. @return {year, text, due?} */
+export function addTask(work, year, text, due = "") {
+  const task = checkTask(work, year, text),
+    day = checkDue(task.year, due);
+  if (day) task.due = day;
   work.notes.push(task);
   return task;
+}
+const MONTHS = "januar februar märz april mai juni juli august september oktober november dezember".split(" ");
+/**
+ * @brief Prüft den Termin eines Prüfpunkts. Ein vergangener Tag ist erlaubt (er steht dann als überfällig da).
+ * @return JJJJ-MM-TT oder "" ohne Termin; wirft mit einer lesbaren Meldung
+ */
+export function checkDue(year, due) {
+  if (due === undefined || due === null || due === "") return "";
+  const day = String(due),
+    time = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : NaN;
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== day)
+    throw new Error("Bitte den Termin prüfen.");
+  if (day.slice(0, 4) < String(year)) throw new Error(`Der Termin liegt vor dem Steuerjahr ${year}.`);
+  return day;
+}
+/**
+ * @brief Termin aus einem Text wie „… bis zum 15.01.2027 nach“, nur als Vorschlag. Ein Zeitraum („vom … bis …“) ist
+ * kein Termin, bei zwei verschiedenen Terminen rät die App nicht.
+ * @return JJJJ-MM-TT oder ""
+ */
+export function dueIn(text, year) {
+  const found = new Set(),
+    line = String(text || "").normalize("NFC");
+  for (const m of line.matchAll(
+    /\b(?:bis|spätestens)\s+(?:(?:spätestens|zum|am|bis)\s+){0,2}(\d{1,2})\.\s?(?:(\d{1,2})\.|([a-zä]+))\s?(\d{4})(?!\d)/gi
+  )) {
+    if (/\b(?:vom|von|ab)\s+\d.{0,22}$/i.test(line.slice(0, m.index))) continue;
+    const month = m[2] || String(MONTHS.indexOf(m[3].toLowerCase()) + 1);
+    try {
+      found.add(checkDue(year, `${m[4]}-${month.padStart(2, "0")}-${m[1].padStart(2, "0")}`));
+    } catch {
+      // kein echter Tag oder vor dem Steuerjahr
+    }
+  }
+  return found.size === 1 ? [...found][0] : "";
+}
+/** @brief „bis 15.01.2027“, mit Stichtag auch der Abstand: „bis 15.01.2027 (noch 5 Tage)“. */
+export function dueText(due, today = "") {
+  const text = "bis " + due.split("-").reverse().join(".");
+  if (!today) return text;
+  const days = Math.round((Date.parse(due) - Date.parse(today)) / 864e5),
+    count = Math.abs(days) === 1 ? "1 Tag" : Math.abs(days) + " Tage";
+  return `${text} (${days < 0 ? count.replace("Tage", "Tagen").replace(/^/, "seit ") + " überfällig" : days ? "noch " + count : "heute"})`;
+}
+/** @brief Prüfpunkt in einer Zeile, der Termin in Klammern dahinter. */
+export const taskText = (task) => task.text + (task.due ? ` (${dueText(task.due)})` : "");
+/** @brief Setzt oder entfernt (leer) den Termin eines eigenen Prüfpunkts. @return der Termin oder "" */
+export function setTaskDue(work, year, text, due) {
+  const index = ownNote(work, year, text),
+    day = checkDue(year, due);
+  const { due: _old, ...note } = work.notes[index];
+  work.notes[index] = day ? { ...note, due: day } : note;
+  return day;
+}
+/**
+ * @brief Offene Prüfpunkte mit Termin aus allen Jahren, früheste zuerst. Sie zählen auch in abgeschlossenen Jahren:
+ * Aufforderungen des Finanzamts kommen meist erst mit dem Bescheid.
+ * @return [{year, text, due, who}]; who = persönliche Steueransicht, in der der Punkt steht, sonst "Gesamtakte"
+ */
+export function datedTasks(work) {
+  const open = (notes, checks, who) =>
+    (notes || [])
+      .filter((n) => n.due && !checks?.[JSON.stringify([n.year, n.text])])
+      .map((n) => ({ year: n.year, text: n.text, due: n.due, who }));
+  return [
+    ...open(work.notes, work.checks, work.reviewScope || "Gesamtakte"),
+    // Eine Personenansicht enthält ihre Punkte schon, die der anderen gehören nicht hinein.
+    ...(work.reviewScope
+      ? []
+      : Object.entries(work.family?.cases || {}).flatMap(([who, c]) => open(c.notes, c.checks, who)))
+  ].sort((a, b) => a.due.localeCompare(b.due));
 }
 /** Eigener Prüfpunkt (work.notes) eines Jahres; die festen Punkte der App lassen sich nur abhaken. */
 function ownNote(work, year, text) {
@@ -228,7 +302,7 @@ export function plan(book, question, year, preference = "auto", previousQuestion
     for (const f of facts)
       lines.push(f.label + ": " + euros(f.cents) + " · " + f.source + " · S. " + f.page + " · " + f.quality);
     if (work.deadlines?.[year]) lines.push("Eingetragene Fälligkeit: " + work.deadlines[year]);
-    for (const task of yearTasks(work, year)) lines.push((task.done ? "Erledigt: " : "Offen: ") + task.text);
+    for (const task of yearTasks(work, year)) lines.push((task.done ? "Erledigt: " : "Offen: ") + taskText(task));
     if (!facts.length) lines.push("Steuerwerte aus Bescheid oder Jahresbescheinigung ergänzen.");
     if (!work.allowances[year]?.complete)
       lines.push("Für den ungenutzten Sparer-Pauschbetrag fehlen bestätigte Jahresgrenze oder vollständige Bankwerte.");

@@ -233,7 +233,13 @@ export function noteItems(row, changes = []) {
   let items = Array.isArray(row.items)
     ? row.items
         .filter((i) => typeof i?.text === "string")
-        .map((i) => ({ text: i.text, done: Boolean(i.done), own: Boolean(i.own), pending: "" }))
+        .map((i) => ({
+          text: i.text,
+          done: Boolean(i.done),
+          own: Boolean(i.own),
+          ...(/^\d{4}-\d\d-\d\d$/.test(i.due || "") ? { due: i.due } : {}),
+          pending: ""
+        }))
     : (Array.isArray(row.tasks) ? row.tasks : [])
         .filter((t) => typeof t === "string")
         .map((text) => ({ text, done: false, own: false, pending: "", legacy: true }));
