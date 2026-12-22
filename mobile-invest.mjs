@@ -216,7 +216,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
   function ask(target, names) {
     try {
       const job = marketRequest(names);
-      run = { target, phase: "ask", job, budget: marketCeiling(job, ai.price()) };
+      run = { target, phase: "ask", job, names, model: ai.model(), budget: marketCeiling(job, ai.price()) };
     } catch (error) {
       run = { target, phase: "error", text: error.message };
     }
@@ -225,6 +225,8 @@ export function mountInvest(el, { engine, changed, ai = null }) {
   async function start() {
     const mine = run,
       controller = new AbortController();
+    // Seit der Rückfrage in den Einstellungen ein anderes Modell gewählt: neuer Preis, also neu fragen.
+    if (mine.model !== ai.model()) return ask(mine.target, mine.names);
     Object.assign(mine, { phase: "run", text: "Die KI sucht im Web …", controller });
     drawAll();
     // Geht der Bildschirm aus, trennt das Handy die Verbindung: solange der Lauf dauert, bleibt er an, wenn es geht.
@@ -233,7 +235,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
       const { report, usd } = await runMarket({
         job: mine.job,
         budget: mine.budget,
-        model: ai.model(),
+        model: mine.model,
         key: await ai.key(),
         costOf: ai.cost,
         problemOf: ai.problem,
@@ -315,7 +317,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
     return box;
   }
   /** Was in den Zeichen-Schlüssel eines Reiters gehört, damit er bei jedem Schritt des Laufs neu entsteht. */
-  const runKey = () => [hasKey, run?.target, run?.phase, run?.phase === "run" ? "" : run?.text];
+  const runKey = () => [hasKey, run?.target, run?.phase, run?.budget, run?.phase === "run" ? "" : run?.text];
 
   async function loadPrices() {
     prices = { ...prices, busy: true, error: "" };

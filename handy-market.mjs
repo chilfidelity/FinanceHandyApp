@@ -289,9 +289,11 @@ export async function runMarket({
       .map((block) => block.text)
       .join("");
     done = message.stop_reason !== "pause_turn";
-    if (!done) messages.push({ role: "assistant", content: message.content });
+    // Leere Textblöcke nimmt die Schnittstelle beim Fortsetzen nicht an.
+    if (!done)
+      messages.push({ role: "assistant", content: message.content.filter((b) => b.type !== "text" || b.text) });
   }
-  if (!done) throw new Error("Angehalten, bevor die geschätzte Obergrenze überschritten wird." + spent());
+  if (!done) throw new Error("Angehalten: Der Lauf wurde zu lang für die geschätzte Obergrenze." + spent());
   let data;
   try {
     data = object(JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1)));
