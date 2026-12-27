@@ -157,6 +157,22 @@ function currentBeta(work, rows, sheet) {
 
 /** Bausteine ohne Wertpapierkennung, die Bargeld meinen (Reserve, Tagesgeld, Geldmarkt). */
 const CASH_WORDS = /tagesgeld|cash|reserve|geldmarkt|liquidit|bargeld/i;
+/** Mit Wertpapierkennung zählt nur, was in Name oder Klasse selbst Bargeld heißt; ein Geldmarkt-ETF bleibt Wertpapier. */
+const RESERVE_WORDS = /tagesgeld|cash|reserve|bargeld/i;
+/** Eine Reserve in fremder Währung (USD-Reserve) ist nie der Platz für ein Euro-Tagesgeld. */
+const FOREIGN = /\b(?:usd|us|chf|gbp|jpy|dollar|franken|pfund|yen)\b|[$£¥]/i;
+
+/**
+ * Bausteine, die das Tagesgeld aufnehmen können. Zuerst die ohne Wertpapierkennung. Gibt es keinen, dann die
+ * Euro-Reserve mit Kennung: In Philipps Mappe steht „Broker-Cash + externes Cash + Anleihen-ETF“ in einer Zeile,
+ * die ISIN gehört dort nur dem ETF (27.12.2026: die Reserve stand auf null).
+ */
+function cashBlocksOf(rows) {
+  const words = (b, fields) => fields.map((f) => text(b[f])).join(" "),
+    euro = rows.filter((b) => !FOREIGN.test(words(b, ["name", "klass"]))),
+    bare = euro.filter((b) => !text(b.isin) && !text(b.wkn) && CASH_WORDS.test(words(b, ["name", "product", "klass"])));
+  return bare.length ? bare : euro.filter((b) => RESERVE_WORDS.test(words(b, ["name", "klass"])));
+}
 
 /** Depots, denen ein Konto zugewiesen werden kann (Einstellungen › Depot, Philipp 21.12.2026). */
 export const ACCOUNT_DEPOTS = ["Alpha", "Beta"];
@@ -260,9 +276,7 @@ export function effectivePlan(work, draft = null) {
     current = currentBeta(work, rows, sheet),
     cash = depotCash(work, "Beta"),
     cashKnown = cash !== null && cash.cents !== null,
-    cashRows = rows.filter(
-      (b) => !text(b.isin) && !text(b.wkn) && CASH_WORDS.test([b.name, b.product, b.klass].map(text).join(" "))
-    ),
+    cashRows = cashBlocksOf(rows),
     reserveRows = cashRows.filter((b) => /cash|reserve/i.test(text(b.name))),
     // Mehrere Bargeld-Bausteine: die „Cash-Reserve“ geht vor (Philipp: das Tagesgeld bildet die Euro-Cash-Reserve).
     cashRow = cashRows.length === 1 ? cashRows[0] : reserveRows.length === 1 ? reserveRows[0] : null;
@@ -270,20 +284,27 @@ export function effectivePlan(work, draft = null) {
     wkn
       ? (work.positions || []).filter((p) => p.portfolio === "Beta" && p.wkn === wkn).reduce((s, p) => s + p.value, 0)
       : 0;
+  // Wertpapier hinter einem Baustein mit Kennung. Ohne Kennung ist eine gleichnamige Position dasselbe Bargeld.
+  const heldIn = (raw) =>
+    !text(raw.isin) && !text(raw.wkn) ? 0 : current ? (current.totals.get(raw) ?? 0) : betaValue(text(raw.wkn));
   const used = new Set();
-  let sheetCash = null; // Wert der Mappe für den Bargeld-Baustein, wenn das Tagesgeld ihn ersetzt
+  let sheetCash = null, // Wert der Mappe für den Bargeld-Baustein, wenn das Tagesgeld ihn ersetzt
+    security = 0; // Wertpapier im Bargeld-Baustein (Anleihen-ETF der Euro-Reserve), zählt zum Tagesgeld dazu
+  // Ohne aktuelle Position gilt der Mappenwert nur, wo es keine geben kann: ohne Kennung oder in der Reserve.
+  const sheetOnly = (b) => (!text(b.isin) && !text(b.wkn)) || b === cashRow;
   const blocks = rows.map((raw) => {
     const block = keep(raw),
       line = raw.id?.startsWith("s:") ? byRef.get(raw.id.slice(2)) : null;
     if (line) used.add(line.ref);
     let actual = current
-      ? (current.totals.get(raw) ?? (!block.isin && !block.wkn ? (line?.actual ?? 0) : 0))
+      ? (current.totals.get(raw) ?? (sheetOnly(raw) ? (line?.actual ?? 0) : 0))
       : line
         ? line.actual
         : betaValue(block.wkn);
     if (raw === cashRow && cashKnown) {
       sheetCash = line ? line.actual : null;
-      actual = cash.cents;
+      security = heldIn(raw);
+      actual = cash.cents + security;
     }
     return { ...block, linked: Boolean(line), actual, ret: line?.ret ?? null };
   });
@@ -292,7 +313,7 @@ export function effectivePlan(work, draft = null) {
   const looseCash = cashKnown && !cashRow ? cash.cents : 0;
   let base = sheet?.base ?? null;
   if (current) base = blocks.reduce((sum, b) => sum + b.actual, current.unmapped + looseCash);
-  else if (base !== null && sheetCash !== null) base += cash.cents - sheetCash;
+  else if (base !== null && sheetCash !== null) base += cash.cents + security - sheetCash;
   const actualBase = base;
   for (const b of blocks) {
     b.soll = base === null ? null : Math.round((b.target * base) / FULL);
@@ -339,13 +360,15 @@ export function effectivePlan(work, draft = null) {
     actualBase,
     actualDate: current?.date || "",
     baseFrom: base === null ? "" : current ? "aktuell" : "mappe",
-    // Tagesgeld für die Anzeige: Konto, Stand und Baustein (leer: ohne Baustein, zählt nur zur Basis).
+    // Tagesgeld für die Anzeige: Konto, Stand und Baustein (leer: ohne Baustein, zählt nur zur Basis), dazu der Wert
+    // des Wertpapiers im selben Baustein (security).
     // Mehrere Bargeld-Bausteine: welcher gemeint ist, bleibt offen (cashBlocks für den Hinweis).
     cash: cash && {
       name: cash.name,
       cents: cash.cents,
       date: cash.date,
       block: cashKnown ? cashRow?.name || "" : "",
+      security,
       missing: cash.missing,
       guessed: cash.guessed
     },
@@ -354,11 +377,7 @@ export function effectivePlan(work, draft = null) {
       current &&
       rows.some(
         (b) =>
-          !b.isin &&
-          !b.wkn &&
-          !(b === cashRow && cashKnown) &&
-          !current.totals.has(b) &&
-          byRef.get(b.id?.slice(2))?.actual
+          sheetOnly(b) && !(b === cashRow && cashKnown) && !current.totals.has(b) && byRef.get(b.id?.slice(2))?.actual
       )
     ),
     blocks,
