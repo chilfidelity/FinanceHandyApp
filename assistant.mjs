@@ -206,8 +206,12 @@ export function remaining(limit, used, complete) {
     ? limit - used
     : null;
 }
+/** Fundstelle einer Position in der Arbeitsmappe; Positionen aus CSV, Screenshot oder Abruf haben keine. */
+const sheetCell = (p) => (p.sheet && p.row ? [p.sheet + "!" + p.row] : []);
+/** Einmal angelegt: toLocaleString baut das Format bei jedem Betrag neu, das kostet bei vielen Zeilen spürbar Zeit. */
+const EURO = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 /** @brief Cent als Eurobetrag zum Anzeigen: 123456 → „1.234,56 €“. */
-export const euros = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+export const euros = (cents) => EURO.format(cents / 100);
 /** @brief Steuerjahr einer Quelle: das von Hand zugeordnete, sonst das erkannte. */
 export const effectiveYear = (source) => source.assignedYear || source.year;
 /** @brief Extrahiert ein mögliches Steuerjahr aus einem Dateinamen. */
@@ -296,7 +300,9 @@ export function plan(book, question, year, preference = "auto", previousQuestion
       (p) => !/alpha|beta/i.test(question) || question.toLowerCase().includes(p.portfolio.toLowerCase())
     );
     for (const p of positions)
-      lines.push(p.portfolio + " · " + p.name + " · " + euros(p.value) + " · " + p.sheet + "!" + p.row);
+      lines.push(
+        [p.portfolio, p.name, Number.isFinite(p.value) ? euros(p.value) : "Wert offen", ...sheetCell(p)].join(" · ")
+      );
     if (!positions.length) lines.push("Keine importierten Bestandszeilen für diese Auswahl.");
   } else {
     lines.push("Abgabestatus: " + yearStatus(work, year));
@@ -325,7 +331,7 @@ export function plan(book, question, year, preference = "auto", previousQuestion
     supporting.push("depot");
     lines.push(
       ...work.positions.map(
-        (p) => "Depotsnapshot (jahrunabhängig): " + p.portfolio + " · " + p.name + " · " + p.sheet + "!" + p.row
+        (p) => "Depotsnapshot (jahrunabhängig): " + [p.portfolio, p.name, ...sheetCell(p)].join(" · ")
       )
     );
   }

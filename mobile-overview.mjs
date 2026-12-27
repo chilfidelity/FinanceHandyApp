@@ -195,7 +195,7 @@ export function mountOverview(el) {
     if (house.net !== null)
       net.append(
         running ? "Monatsergebnis bisher " : "Monatsergebnis ",
-        tag("b", (house.net < 0 ? "−" : "+") + euros(Math.abs(house.net)), house.net < 0 ? "minus" : "plus"),
+        tag("b", (house.net < 0 ? "-" : "+") + euros(Math.abs(house.net)), house.net < 0 ? "minus" : "plus"),
         tag("small", " Einnahmen minus Ausgaben, ohne Sparen")
       );
     el("house-meters").replaceChildren(
@@ -223,7 +223,7 @@ export function mountOverview(el) {
         const row = tag("li");
         row.append(
           tag("span", dayText(b.date, true) + " · " + b.name),
-          tag("b", (b.kind === "Einnahme" ? "+" : "−") + euros(b.cents), b.kind === "Einnahme" ? "plus" : ""),
+          tag("b", (b.kind === "Einnahme" ? "+" : "-") + euros(b.cents), b.kind === "Einnahme" ? "plus" : ""),
           tag("small", b.group || "ohne Gruppe")
         );
         return row;
@@ -235,7 +235,7 @@ export function mountOverview(el) {
         const row = tag("li");
         row.append(
           tag("span", dayText(b.date, true) + " · " + b.name),
-          tag("b", (b.kind === "Einnahme" ? "+" : "−") + euros(b.cents), b.kind === "Einnahme" ? "plus" : ""),
+          tag("b", (b.kind === "Einnahme" ? "+" : "-") + euros(b.cents), b.kind === "Einnahme" ? "plus" : ""),
           tag("small", b.group || "ohne Gruppe")
         );
         return row;

@@ -72,8 +72,8 @@ const INFO = {
 
 const percent = (share, digits = 1) =>
   share.toLocaleString("de-DE", { style: "percent", maximumFractionDigits: digits });
-const signedPercent = (share) => (share > 0 ? "+" : share < 0 ? "−" : "") + percent(Math.abs(share));
-const signed = (cents) => (cents > 0 ? "+" : cents < 0 ? "−" : "") + euros(Math.abs(cents));
+const signedPercent = (share) => (share > 0 ? "+" : share < 0 ? "-" : "") + percent(Math.abs(share));
+const signed = (cents) => (cents > 0 ? "+" : cents < 0 ? "-" : "") + euros(Math.abs(cents));
 const tone = (value) => (value > 0 ? "plus" : value < 0 ? "minus" : "");
 const dayText = (date, short = false) =>
   /^\d{4}-\d\d-\d\d/.test(date || "")

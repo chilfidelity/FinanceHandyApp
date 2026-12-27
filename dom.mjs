@@ -92,6 +92,18 @@ export function revealTarget(target, focus = target, { block = "start", wait = s
 }
 
 /**
+ * @brief Auswahlfelder zeigen beim Darüberfahren den ganzen gewählten Text (etwa einen langen Dateinamen), solange sie
+ * keinen eigenen Hinweis haben.
+ */
+export function titleCutSelects(doc) {
+  doc.addEventListener?.("pointerover", (event) => {
+    const field = event.target;
+    if (field?.tagName !== "SELECT" || (field.title && field.dataset.cutTitle !== field.title)) return;
+    field.title = field.dataset.cutTitle = field.selectedOptions[0]?.textContent.trim() || "";
+  });
+}
+
+/**
  * @brief Farbe einer Reihe: Krypto immer in der Bereichsfarbe (tone-crypto), die Depots Beta, Alpha und IB in ihrer
  * festen Farbe, sonst Farbe Nummer i.
  */
