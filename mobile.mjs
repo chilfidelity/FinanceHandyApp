@@ -34,7 +34,9 @@ import { mountLock } from "./mobile-lock.mjs";
 import { renderMarkdown } from "./markdown.mjs";
 import {
   MODELS,
-  DEFAULT_MODEL,
+  modelFor,
+  addModels,
+  fetchModels,
   ask,
   buildRequest,
   checkQuestion,
@@ -59,8 +61,11 @@ const el = (id) => document.getElementById(id);
 const STATE = "finanz-handy.anmeldung",
   THEME = "finanz-handy.darstellung",
   PALETTE = "finanz-handy.farben",
+  FONT = "finanz-handy.schrift",
+  SIZE = "finanz-handy.schriftgroesse",
   AWAY = "finanz-handy.zuletzt-offen",
   MODEL = "finanz-handy.modell",
+  MODEL_LIST = "finanz-handy.modelle", // neuere Modelle aus der Liste des Zugangs, mit Zeitpunkt
   // Bereiche und ihre Knöpfe: Haushalt und Investment haben je einen eigenen Eintrag in der Leiste unten (Philipp,
   // 14.12.2026), Bar bezahlt und Beleg teilen sich „Erfassen“, Fragen und Einstellungen stehen oben in der Kopfzeile.
   PANELS = ["overview", "house", "invest", "cash", "docs", "ask", "shop", "settings"],
@@ -238,10 +243,16 @@ function applyTheme() {
   if (theme === "gray") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   el("theme").value = chosen;
-  const palette = ["calm", "vivid"].includes(stored(PALETTE)) ? stored(PALETTE) : "";
-  if (palette) document.documentElement.dataset.palette = palette;
-  else delete document.documentElement.dataset.palette;
-  el("palette").value = palette;
+  for (const [name, key, values] of [
+    ["palette", PALETTE, ["calm", "vivid"]],
+    ["font", FONT, ["modern", "book"]],
+    ["size", SIZE, ["small", "large", "xlarge"]]
+  ]) {
+    const value = values.includes(stored(key)) ? stored(key) : "";
+    if (value) document.documentElement.dataset[name] = value;
+    else delete document.documentElement.dataset[name];
+    el(name).value = value;
+  }
 }
 
 const drive = new DriveStore({ getToken: token }),
@@ -646,7 +657,7 @@ let chats = null, // null: noch nicht gelesen (nach dem Entsperren)
   chatId = null, // laufendes Gespräch; null: das nächste ist neu
   asking = false;
 const opened = new Map(); // "Gespräch|Nummer" → aufgeklappt? Ohne Eintrag: nur die neueste Antwort offen
-const chosenModel = () => (Object.hasOwn(MODELS, stored(MODEL) || "") ? stored(MODEL) : DEFAULT_MODEL);
+const chosenModel = () => modelFor(stored(MODEL));
 const currentChat = () => (chats || []).find((c) => c.id === chatId) || null;
 
 /** Eine Frage mit Antwort als zuklappbarer Block wie am PC. */
@@ -711,9 +722,30 @@ async function drawAsk() {
   );
 }
 
+/** Neue Modelle einmal am Tag beim Zugang erfragen und merken; die Auswahl bleibt, bis Philipp sie ändert. */
+async function drawModels() {
+  const draw = () => {
+    el("ask-model").replaceChildren(...Object.entries(MODELS).map(([id, m]) => new Option(m.name, id)));
+    el("ask-model").value = chosenModel();
+  };
+  let known = {};
+  try {
+    known = JSON.parse(stored(MODEL_LIST) || "{}") || {};
+  } catch {
+    // unlesbar: neu erfragen
+  }
+  addModels(known.models);
+  draw();
+  const key = await loadKey(kv).catch(() => "");
+  if (!key || Date.now() - (known.at || 0) < 86400000) return;
+  const models = await fetchModels(key);
+  if (models.length) addModels(models);
+  remember(MODEL_LIST, JSON.stringify({ at: Date.now(), models: [...(known.models || []), ...models] }));
+  if (models.length && document.activeElement !== el("ask-model")) draw();
+}
+
 function mountAsk() {
-  el("ask-model").replaceChildren(...Object.entries(MODELS).map(([id, m]) => new Option(m.name, id)));
-  el("ask-model").value = chosenModel();
+  void drawModels();
   el("ask-form").onsubmit = async (event) => {
     event.preventDefault();
     const question = el("ask-text").value,
@@ -1072,10 +1104,15 @@ function mount() {
     remember(THEME, el("theme").value || null);
     applyTheme();
   };
-  el("palette").onchange = () => {
-    remember(PALETTE, el("palette").value || null);
-    applyTheme();
-  };
+  for (const [name, key] of [
+    ["palette", PALETTE],
+    ["font", FONT],
+    ["size", SIZE]
+  ])
+    el(name).onchange = () => {
+      remember(key, el(name).value || null);
+      applyTheme();
+    };
   // Den Weggang zu Google merkt pagehide (leave); binnen zwei Minuten zurück heißt keine neue PIN.
   el("drive-search").onclick = findFolders;
   el("login").onclick = () => login();

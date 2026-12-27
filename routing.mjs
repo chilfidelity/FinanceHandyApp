@@ -16,6 +16,14 @@ export function normalize(text) {
     .replace(/\p{M}/gu, "")
     .replace(/([aou])e/g, "$1");
 }
+/** Vierstellige Zahlen, die einen Betrag oder eine Menge nennen: „2000 Euro“, „über 2000“, „€ 1990“. */
+const AMOUNT =
+  /(?:€\s*|(?<!\p{L})(?:über|unter|mehr als|weniger als|höchstens|mindestens|maximal|rund|etwa|ca\.?)\s+)(?:19|20)\d{2}(?![\d-])(?!\s+(?:bis|und)\s)|(?<![\d.,-])(?:19|20)\d{2}(?=(?:,\d{1,2})?\s*(?:€|eur(?:o)?(?!\p{L})|km(?!\p{L})|kwh|stück|anteile|aktien))/giu;
+/** @brief Text ohne Beträge, die wie eine Jahreszahl aussehen. */
+export const withoutAmounts = (text) => String(text).replace(AMOUNT, " ");
+/** @brief Genannte Jahre einer Frage, jedes einmal; „ein Sofa für 2000 Euro“ nennt keins. */
+export const yearsIn = (text) => [...new Set(withoutAmounts(text).match(/\b(?:19|20)\d{2}\b/g) || [])];
+
 const wordsOf = (text) => normalize(text).match(/[\p{L}\p{N}]+/gu) || [];
 
 function compile(keys) {
@@ -99,6 +107,13 @@ const AREAS = [
       "*werbungskosten*",
       "absetz*",
       "steuererklärung*",
+      "*fahrtkosten*",
+      "homeoffice*",
+      "entfernungspauschale*",
+      "arbeitsmittel*",
+      "handwerkerrechnung*",
+      "handwerkerleistung*",
+      "zusammen veranlag*",
       "steuerjahr*",
       "einreich*",
       "günstigerprüfung*",
@@ -197,7 +212,9 @@ const AREAS = [
       "anteile",
       "msci",
       "nasdaq",
-      "dax"
+      "dax",
+      "cash",
+      "tagesgeld*"
     ]
   },
   {
@@ -216,7 +233,8 @@ const AREAS = [
       "rechnungen",
       "quittung*",
       "pdf*",
-      "nachweis*",
+      "nachweis",
+      "nachweise",
       "bescheinigung*",
       "vertrag",
       "kaufvertrag*",
@@ -283,6 +301,11 @@ const AREAS = [
       "kommen wir hin",
       "monat hin",
       "monatsende",
+      "leisten können",
+      "können wir uns",
+      "kann ich mir",
+      "leisten",
+      "gelassen",
       "geld hin",
       "teuer"
     ]
@@ -441,7 +464,10 @@ const REPLIES = compile([
   "der zweite*"
 ]);
 /** Verweise auf das eben Gesagte, irgendwo in einem kurzen Satz. */
-const BACK = compile(["davon", "dazu", "daran", "darauf", "dabei", "davor", "dasselbe"]);
+const BACK = compile("davon dazu daran darauf dabei davor dasselbe dafür damit darin darüber dagegen dann".split(" "));
+/** Auftrag mit Fürwort statt Hauptwort: „Setz das auf 150 Euro“, „Vergiss es wieder“, „Lösch die bitte“. */
+const POINTED_ORDER =
+  /^(?:bitte\s+)?(?:setz|änder|lösch|trag|streich|kündig|verschieb|buch|leg|erhöh|senk|vergiss|merk|speicher|notier|zeig|vergleich|prüf|mach|nimm|verkauf)\p{L}*\s+(?:mir\s+|dir\s+)?(?:das|es|ihn|sie|die|den|beides?|alles)(?=\s+(?:auf|um|ab|an|aus|bitte|wieder|mal|noch|doch|jetzt|zurück|so|nicht|ein|weg|raus|rein|genauer|mit|für|im|in|bis|zu)(?!\p{L})|\s*[.!?]*$)/iu;
 /**
  * Besteht ein kurzer Satz nur aus Füllwörtern und mindestens einem Zeitraum oder einer Person, nennt er kein eigenes
  * Thema: „Im Oktober?“, „Wie war das letztes Jahr?“, „Für Andrea auch?“, „Nur 2024“.
@@ -449,7 +475,7 @@ const BACK = compile(["davon", "dazu", "daran", "darauf", "dabei", "davor", "das
 const FILLER = new Set(
   (
     "für im in am ab seit bis von vom auch nur mal noch bitte dann denn jetzt und oder das es da dort mit bei uns mich " +
-    "wie was ist war waren sah aus viel hoch wäre wars sieht viele"
+    "welches welchem welchen welche welcher wie was ist war waren sah aus viel hoch wäre wars sieht viele"
   )
     .split(" ")
     .map(normalize)
@@ -466,7 +492,7 @@ const WHEN_OR_WHO = new Set(
 );
 /** „das“ als Verweis statt als Artikel: am Satzende oder vor einem Wort, vor dem kein Hauptwort stehen kann. */
 const POINTS_BACK =
-  /(?:^|[^\p{L}])(?:das|es)(?:\s+(?:so|genau|viel|wenig|alles|auch|noch|jetzt|denn|eigentlich|wirklich|bitte|nach|für|im|in|mit|ist|war|sind|\p{Ll}+(?:en|ern|eln)))?\s*[?!.]*$/u;
+  /(?:^|[^\p{L}])(?:das|es)(?:\s+(?:zu\s+viel|zu\s+wenig|so|genau|viel|wenig|alles|auch|noch|jetzt|denn|eigentlich|wirklich|bitte|nach|für|im|in|mit|ist|war|sind|\p{Ll}+(?:en|ern|eln)))?\s*[?!.]*$/u;
 
 /**
  * @brief Nachfrage zur vorigen Antwort: durch ihren Anfang, als kurze Antwort, durch einen Verweis („davon“) oder weil
@@ -480,7 +506,15 @@ export function isFollowUp(question) {
   if (words.length > 8) return false;
   const about = words.filter((word) => !FILLER.has(word));
   if (about.length && about.every((word) => WHEN_OR_WHO.has(word) || /^\d{4}$/.test(word))) return true;
-  if (matches(words, BACK)) return true;
+  if (matches(words, BACK) || POINTED_ORDER.test(String(question).trim())) return true;
+  // „Verkaufen?“, „Sicher?“: ein einzelnes Wort als Rückfrage nennt kein eigenes Thema.
+  if (
+    words.length === 1 &&
+    /\?\s*$/.test(question) &&
+    !classify(question) &&
+    !/^(?:hallo|hi|hey|hilfe)$/.test(words[0])
+  )
+    return true;
   if (classify(question)) return words.length <= 3 && starts(REPLIES);
   return (words.length <= 5 && starts(REPLIES)) || POINTS_BACK.test(String(question).trim());
 }
@@ -555,7 +589,5 @@ export function isLookup(question) {
 }
 /** @brief Geht es um etwas, das die Akte selbst beantworten kann? */
 export function refersToFile(question) {
-  return (
-    classify(question) !== null || matches(wordsOf(question), IN_FILE) || /\b(?:19|20)\d{2}\b/.test(String(question))
-  );
+  return classify(question) !== null || matches(wordsOf(question), IN_FILE) || yearsIn(question).length > 0;
 }

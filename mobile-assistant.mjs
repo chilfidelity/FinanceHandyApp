@@ -16,11 +16,37 @@ import { redact, redactDeep } from "./redaction.mjs";
 
 export const API_URL = "https://api.anthropic.com/v1/messages";
 
-/** Modelle zur Wahl, Preise in US-Dollar je 1 Mio. Tokens (Stand 03.11.2026): Eingabe, aus dem Zwischenspeicher, Schreiben in den Zwischenspeicher, Antwort. */
+/**
+ * Modelle zur Wahl, je Reihe das neueste, Preise in US-Dollar je 1 Mio. Tokens (Stand 27.12.2026): Eingabe, aus dem
+ * Zwischenspeicher, Schreiben in den Zwischenspeicher, Antwort. Noch neuere ergänzt addModels aus der Liste des Zugangs.
+ */
 export const MODELS = {
-  "claude-opus-5-5": { name: "Opus 5.5 (am gründlichsten)", input: 4, cached: 0.2, write: 5, output: 20 },
-  "claude-sonnet-5-5": { name: "Sonnet 5.5 (halb so teuer)", input: 2, cached: 0.1, write: 2.5, output: 10 },
+  "claude-opus-5-6": {
+    line: "opus",
+    name: "Opus 5.6 (empfohlen, gründlich)",
+    input: 4,
+    cached: 0.2,
+    write: 5,
+    output: 20
+  },
+  "claude-fable-5-2": {
+    line: "fable",
+    name: "Fable 5.2 (für besonders Schwieriges, doppelt so teuer)",
+    input: 8,
+    cached: 0.2,
+    write: 10,
+    output: 40
+  },
+  "claude-sonnet-5-6": {
+    line: "sonnet",
+    name: "Sonnet 5.6 (halb so teuer)",
+    input: 2,
+    cached: 0.1,
+    write: 2.5,
+    output: 10
+  },
   "claude-haiku-5-5": {
+    line: "haiku",
     name: "Haiku 5.5 (sehr günstig, einfacher)",
     input: 0.1,
     cached: 0.01,
@@ -28,7 +54,55 @@ export const MODELS = {
     output: 0.5
   }
 };
-export const DEFAULT_MODEL = "claude-opus-5-5";
+export const DEFAULT_MODEL = "claude-opus-5-6";
+/** Frühere Auswahl → Nachfolger derselben Reihe zum selben Preis. */
+const SUCCESSOR = { "claude-opus-5-5": "claude-opus-5-6", "claude-sonnet-5-5": "claude-sonnet-5-6" };
+
+/** @brief Gültiges Modell zu einer gespeicherten Auswahl: sie selbst, ihr Nachfolger oder die Vorgabe. */
+export const modelFor = (id) =>
+  Object.hasOwn(MODELS, id || "") ? id : Object.hasOwn(SUCCESSOR, id || "") ? SUCCESSOR[id] : DEFAULT_MODEL;
+
+/**
+ * @brief Neuere Modelle aus der Liste des Zugangs (GET /v1/models, neueste zuerst): je bekannter Reihe höchstens
+ * eines, und nur wenn es nach dem bekannten erschienen ist. Der Preis steht nicht in der Liste, deshalb gilt der des
+ * Vorgängers als Schätzung und der Name sagt das. Gewählt wird es erst von Philipp.
+ */
+export function newerModels(list) {
+  const rows = (Array.isArray(list) ? list : []).filter((m) => /^claude-[a-z0-9-]{3,60}$/.test(String(m?.id || "")));
+  return Object.entries(MODELS).flatMap(([known, price]) => {
+    const old = rows.find((m) => m.id === known),
+      fresh = rows.find((m) => m.line === price.line && (m.lifecycle || "active") === "active");
+    if (price.estimated || !old || !fresh || Object.hasOwn(MODELS, fresh.id) || !(fresh.created_at > old.created_at))
+      return [];
+    const name = String(fresh.display_name || fresh.id)
+      .replace(/^Claude /, "")
+      .slice(0, 40);
+    return [{ ...price, id: fresh.id, name: `${name} (neu, Kosten geschätzt wie beim Vorgänger)`, estimated: true }];
+  });
+}
+
+/** @brief Nimmt gemerkte neuere Modelle in die Auswahl auf. */
+export function addModels(found) {
+  for (const { id, ...model } of (Array.isArray(found) ? found : []).filter(Boolean))
+    if (/^claude-[a-z0-9-]{3,60}$/.test(String(id)) && model.input > 0 && !Object.hasOwn(MODELS, id))
+      MODELS[id] = model;
+}
+
+/** @brief Fragt die Modellliste des Zugangs ab (kostet nichts) und liefert die neueren; bei einem Fehler nichts. */
+export async function fetchModels(key, fetcher = globalThis.fetch) {
+  try {
+    const response = await fetcher("https://api.anthropic.com/v1/models?limit=100", {
+      headers: {
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      }
+    });
+    return response.ok ? newerModels((await response.json()).data) : [];
+  } catch {
+    return [];
+  }
+}
 /** So viele frühere Fragen und Antworten gehen als Gesprächsverlauf mit. */
 const HISTORY = 6,
   MAX_QUESTION = 2000,
@@ -214,7 +288,7 @@ export function buildRequest({ pack, history = [], question, model = DEFAULT_MOD
       : "";
   messages.push({ role: "user", content: text });
   return {
-    model: Object.hasOwn(MODELS, model) ? model : DEFAULT_MODEL,
+    model: modelFor(model),
     max_tokens: 8000,
     tools: TOOLS,
     system: [
@@ -223,7 +297,7 @@ export function buildRequest({ pack, history = [], question, model = DEFAULT_MOD
     ],
     messages,
     // Lehnt das Modell aus Sicherheitsgründen ab, antwortet serverseitig ein passendes anderes (Beta-Kopf in ask).
-    ...(model === "claude-haiku-5-5" ? {} : { fallbacks: "default" })
+    ...(MODELS[modelFor(model)].line === "haiku" ? {} : { fallbacks: "default" })
   };
 }
 

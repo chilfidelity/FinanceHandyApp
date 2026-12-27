@@ -92,7 +92,9 @@ export function mountOverview(el) {
   /** Eigene Funktionen vom PC: zugeklappt, damit Beträge erst nach dem Antippen zu sehen sind. */
   function drawTools(o) {
     const tools = toolsOf(o),
-      open = new Set([...el("tools-rows").querySelectorAll("details[open]")].map((d) => d.dataset.name));
+      open = new Set([...el("tools-rows").querySelectorAll("details[open]")].map((d) => d.dataset.name)),
+      // Eine Auswahl bleibt beim Neuzeichnen stehen, solange es sie gibt.
+      picked = new Map([...el("tools-rows").querySelectorAll("select")].map((s) => [s.dataset.name, s.value]));
     el("tools-card").hidden = !tools.length;
     el("tools-rows").replaceChildren(
       ...tools.map((t) => {
@@ -101,7 +103,27 @@ export function mountOverview(el) {
         box.dataset.name = t.name;
         box.open = open.has(t.name);
         if (t.alarm) head.append(tag("span", "Grenze erreicht", "tool-alarm"));
-        box.append(head, ...t.lines.map((text) => tag("p", text)));
+        const output = tag("div"),
+          show = (lines) => output.replaceChildren(...lines.map((text) => tag("p", text)));
+        output.setAttribute("role", "status");
+        box.append(head);
+        if (t.choices.length) {
+          const label = tag("label", t.ask),
+            select = tag("select");
+          select.dataset.name = t.name;
+          select.append(
+            ...[...(t.lines.length ? ["Vorgabe"] : []), ...t.choices.map((c) => c.label)].map((text) =>
+              tag("option", text)
+            )
+          );
+          const pick = () => show(t.choices.find((c) => c.label === select.value)?.lines || t.lines);
+          if ([...select.options].some((o) => o.value === picked.get(t.name))) select.value = picked.get(t.name);
+          select.onchange = pick;
+          label.append(select);
+          box.append(label);
+          pick();
+        } else show(t.lines);
+        box.append(output);
         return box;
       })
     );
@@ -109,37 +131,41 @@ export function mountOverview(el) {
 
   /**
    * Ein Balken: Ist gegen Plan auf einen Blick (Philipp, 05.12.2026: Grafik statt Satz, Zahlen dürfen dabeistehen).
-   * today: Anteil des Monats, der schon vorbei ist, nur im laufenden Monat. Gepunkteter Strich (am PC heißt ein
-   * durchgezogener Strich „Plan“), an den großen Balken mit dem Wort „heute“ darunter (Review 14.12.2026).
+   * Der volle Balken ist der Plan. Ist mehr ausgegeben, reicht der Balken bis zum Ist: Ein durchgezogener Strich mit
+   * dem Wort „Plan“ zeigt die Grenze, der Teil dahinter ist rot (bei Einnahmen grün), wie am PC.
+   * today: Anteil des Monats, der schon vorbei ist, nur im laufenden Monat und nur an den großen Balken, immer mit dem
+   * Wort „heute“ (Philipp, 27.12.2026: Der Strich ohne Wort an den kleinen Balken war nicht zu verstehen).
    */
   function meter({ name, actual, plan, income = false, today = null, big = false }) {
     const row = tag("li", null, "bar-row" + (big ? " meter" : "")),
       head = tag("div"),
       track = tag("div", null, "track"),
-      fill = tag("i"),
-      over = !income && plan > 0 && (actual || 0) > plan;
+      fill = tag("i", null, income ? "in" : ""),
+      over = plan > 0 && (actual || 0) > plan,
+      share = Math.round((100 * (plan || 0)) / Math.max(1, actual || 0)); // Lage der Plan-Marke, wenn überzogen
     head.append(
       tag("span", name),
       tag("b", (actual === null ? "–" : euros(actual)) + (plan ? " / " + euros(plan) : ""))
     );
-    fill.style.width = Math.min(100, plan ? (100 * (actual || 0)) / plan : actual ? 100 : 0) + "%";
-    fill.className = over ? "over" : income ? "in" : "";
+    fill.style.width = (over ? share : plan ? (100 * (actual || 0)) / plan : actual ? 100 : 0) + "%";
     track.append(fill);
     row.append(head, track);
-    if (today !== null && plan) {
-      const mark = tag("span", null, "today"),
-        at = Math.round(today * 100) + "%";
-      mark.style.left = at;
-      mark.title = "heute";
+    if (over) {
+      const beyond = tag("i", null, "beyond " + (income ? "in" : "over"));
+      beyond.style.left = share + "%";
+      track.append(beyond);
+    }
+    const at = over ? share / 100 : big && plan ? today : null;
+    if (at !== null) {
+      const mark = tag("span", null, over ? "plan-mark" : "today"),
+        scale = tag("div", null, "today-scale"),
+        label = tag("span", over ? "Plan" : "heute");
+      mark.style.left = Math.round(at * 100) + "%";
+      label.style.left = Math.round(Math.min(0.94, Math.max(0.06, at)) * 100) + "%"; // bleibt im Kasten
+      scale.setAttribute("aria-hidden", "true"); // nur fürs Auge; Ist und Plan stehen als Zahl darüber
+      scale.append(label);
       track.append(mark);
-      if (big) {
-        const scale = tag("div", null, "today-scale"),
-          label = tag("span", "heute");
-        label.style.left = Math.round(Math.min(0.94, Math.max(0.06, today)) * 100) + "%"; // bleibt im Kasten
-        scale.setAttribute("aria-hidden", "true"); // nur fürs Auge; Ist und Plan stehen als Zahl darüber
-        scale.append(label);
-        row.append(scale);
-      }
+      row.append(scale);
     }
     // Der große Ausgaben-Balken braucht keinen kleinen Rest: der steht schon groß darüber.
     if (big && !income) return row;
@@ -216,7 +242,10 @@ export function mountOverview(el) {
           ]
         : [])
     );
-    el("house-rows").replaceChildren(...spend.map((r) => meter({ ...r, today })));
+    // Ein Satz statt Rätselraten: was der volle Balken und der Strich bedeuten.
+    el("house-legend").textContent =
+      "Voller Balken = Plan." + (today === null ? "" : " Strich „heute“ = so weit ist der Monat.");
+    el("house-rows").replaceChildren(...spend.map((r) => meter(r)));
     el("house-oneoffs-box").hidden = !house.oneOffs.length;
     el("house-oneoffs").replaceChildren(
       ...house.oneOffs.map((b) => {

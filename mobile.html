@@ -138,7 +138,8 @@
         </article>
         <article id="tools-card" class="card" hidden>
           <h2>Eigene Funktionen</h2>
-          <p class="muted">Am PC gerechnet, Stand vom letzten Abgleich. Antippen zeigt das Ergebnis.</p>
+          <p class="muted">Am PC gerechnet, Stand vom letzten Abgleich. Antippen zeigt das Ergebnis, bei manchen wählst du Monat, Jahr oder
+            Kategorie.</p>
           <div id="tools-rows"></div>
         </article>
         <article id="tax-card" class="card" hidden>
@@ -170,8 +171,14 @@
           </div>
           <div id="house-info-text" class="info-text" hidden>
             <p>
-              Jeder Balken zeigt, wie viel vom Plan schon ausgegeben (oder eingenommen) ist. Der senkrechte Strich steht
-              beim heutigen Tag im Monat: Endet der Balken davor, liegst du im Plan. Rot heißt überzogen.
+              Der volle Balken ist der Plan, gefüllt ist, was schon ausgegeben oder eingenommen ist. Beispiel:
+              2.500&nbsp;€ von 3.000&nbsp;€ füllen fünf Sechstel. Ist mehr ausgegeben als geplant, zeigt ein Strich mit
+              dem Wort „Plan“ die Grenze und der Teil dahinter ist rot.
+            </p>
+            <p>
+              Der gepunktete Strich „heute“ an den großen Balken zeigt nur, wie weit der Monat ist. Am 15. steht er in
+              der Mitte: Reicht die Füllung weiter, gebt ihr schneller aus als geplant. Mit dem Plan selbst hat er
+              nichts zu tun.
             </p>
             <p>
               Mit ‹ und › blätterst du durch die letzten Monate. Große einmalige Posten (etwa ein Autokauf) zählen wie am
@@ -188,6 +195,7 @@
           <p id="house-rest" class="house-rest"></p>
           <p id="house-net" class="house-net" hidden></p>
           <ul id="house-meters" class="rows meters"></ul>
+          <p id="house-legend" class="bar-legend"></p>
           <ul id="house-rows" class="rows"></ul>
           <details id="house-oneoffs-box" class="positions" hidden>
             <summary>Einmalig, nicht mitgezählt</summary>
@@ -225,6 +233,23 @@
               <option value="">Klar</option>
               <option value="calm">Ruhig</option>
               <option value="vivid">Bunt</option>
+            </select>
+          </label>
+          <label
+            >Schriftart
+            <select id="font">
+              <option value="">Klar</option>
+              <option value="modern">Modern (schmal)</option>
+              <option value="book">Buch (mit Serifen)</option>
+            </select>
+          </label>
+          <label
+            >Schriftgröße
+            <select id="size">
+              <option value="small">Klein</option>
+              <option value="">Normal</option>
+              <option value="large">Groß</option>
+              <option value="xlarge">Sehr groß</option>
             </select>
           </label>
         </article>

@@ -10,6 +10,21 @@ export function tag(name, text, cls) {
   return node;
 }
 
+/**
+ * @brief „i“ mit Erklärung in der Zeile (field-info-line). Der Name des Themas steht nur für Vorleseprogramme dran,
+ * weil der Knopf neben der Überschrift sitzt, die ihn schon nennt.
+ */
+export function infoMark(label, ...texts) {
+  const box = tag("details", null, "field-info field-info-line info-mark"),
+    summary = tag("summary"),
+    mark = tag("span", "i");
+  summary.setAttribute("aria-label", "Hilfe zu " + label);
+  mark.setAttribute("aria-hidden", "true");
+  summary.append(mark);
+  box.append(summary, ...texts.map((text) => tag("p", text)));
+  return box;
+}
+
 /** @brief Knopf mit Beschriftung und Aktion. */
 export function action(text, onclick) {
   const button = tag("button", text);
@@ -89,6 +104,30 @@ export function revealTarget(target, focus = target, { block = "start", wait = s
     target.className = base;
   }, 1500);
   focus?.focus?.({ preventScroll: true });
+}
+
+/**
+ * @brief Aufklappbare Datumsfelder „Gilt ab“ und „Gilt bis“ (leer = ohne Grenze) mit eigenem Speichern-Knopf.
+ * @param save ({from, to}) → void, Tage als JJJJ-MM-TT
+ */
+export function periodBox(title, { from = "", to = "" }, about, save) {
+  const box = tag("details", null, "note-period"),
+    [fromLabel, fromInput, toLabel, toInput] = [
+      ["Gilt ab", from],
+      ["Gilt bis", to]
+    ].flatMap(([name, value]) => {
+      const label = tag("label", name),
+        input = tag("input");
+      input.type = "date";
+      input.value = value;
+      label.append(input);
+      return [label, input];
+    }),
+    keep = action("Zeitraum speichern", () => save({ from: fromInput.value, to: toInput.value }));
+  keep.className = "secondary";
+  keep.setAttribute("aria-label", "Zeitraum speichern: " + about);
+  box.append(tag("summary", title), fromLabel, toLabel, keep);
+  return box;
 }
 
 /**

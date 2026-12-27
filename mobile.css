@@ -157,24 +157,50 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+:root {
+  /* Schriftgrößen: nur diese Stufen (tests/style.test.mjs). m = Fließtext und Bedienelemente, s = Zusatztext, xs = Marken und
+     Achsen, mini = Zeichen in Kästchen; l bis 4xl = Überschriften und große Zahlen. */
+  --fs-mini: 0.55rem;
+  --fs-xs: 0.8rem;
+  --fs-s: 0.9rem;
+  --fs-m: 1rem;
+  --fs-l: 1.15rem;
+  --fs-xl: 1.3rem;
+  --fs-2xl: 1.5rem;
+  --fs-3xl: 2rem;
+  --fs-4xl: 2.6rem;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-info: Georgia, serif;
+}
+/* Schriftart und Schriftgröße (Einstellungen › Darstellung), unabhängig von Helligkeit und Farben. */
+html[data-font="modern"] {
+  --font: "Roboto Condensed", sans-serif-condensed, Bahnschrift, "Arial Narrow", sans-serif;
+}
+html[data-font="book"] {
+  --font: "Noto Serif", Cambria, Georgia, serif;
+}
+html[data-size="small"] {
+  font-size: 90%;
+}
+html[data-size="large"] {
+  font-size: 112.5%;
+}
+html[data-size="xlarge"] {
+  font-size: 125%;
+}
 body {
   margin: 0;
   background: var(--wash);
   color: var(--ink);
-  font:
-    17px/1.45 system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font: 1.0625rem/1.45 var(--font);
   padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 h1 {
-  font-size: 1.45rem;
+  font-size: var(--fs-2xl);
   margin: 0.4rem 0 0.8rem;
 }
 h2 {
-  font-size: 1.1rem;
+  font-size: var(--fs-l);
   margin: 0 0 0.4rem;
 }
 .muted {
@@ -232,7 +258,7 @@ input:focus-within {
 }
 .sync-state {
   min-height: 1.25em; /* leer genauso hoch: nichts springt, wenn der Stand kommt */
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 .top-nav {
@@ -245,11 +271,11 @@ input:focus-within {
   padding: 0 0.6rem;
   border-color: var(--rule-strong);
   background: var(--paper);
-  font-size: 0.9rem;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 .top-nav button span {
-  font-size: 1.3rem;
+  font-size: var(--fs-xl);
   line-height: 1;
 }
 @media (max-width: 359px) {
@@ -277,7 +303,7 @@ main {
   margin: 0 0 0.9rem;
 }
 .big {
-  font-size: 1.7rem;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   margin: 0.1rem 0 0.4rem;
   font-variant-numeric: tabular-nums;
@@ -327,7 +353,7 @@ main {
   border-radius: 999px;
   background: color-mix(in srgb, var(--k) 18%, var(--paper));
   color: var(--ink-strong);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.5;
   vertical-align: 0.1em;
@@ -386,9 +412,6 @@ main {
   height: 100%;
   background: var(--fill);
 }
-.track i.over {
-  background: var(--warning);
-}
 .rows small.warn {
   color: var(--warning);
 }
@@ -408,7 +431,7 @@ main {
 }
 .positions .rows > li {
   padding: 0.4rem 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-s);
 }
 .tax-row {
   display: block !important;
@@ -465,14 +488,14 @@ main {
 .tax-task small {
   flex: none;
   flex-basis: auto;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 .tax-task .remove {
   min-width: 44px;
   min-height: 44px;
   border: 0;
   background: none;
-  font-size: 1.25rem;
+  font-size: var(--fs-xl);
   color: var(--muted);
 }
 .note-edit {
@@ -491,7 +514,7 @@ main {
 }
 .tax-row .note-pending small {
   margin-left: 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-s);
 }
 /* Merkpunkt hinzufügen: Feld und Knopf nebeneinander, auf schmalen Handys untereinander */
 .note-add {
@@ -505,7 +528,7 @@ main {
   flex: 1 1 12rem;
   margin: 0;
   font-weight: 400;
-  font-size: 0.95rem;
+  font-size: var(--fs-s);
 }
 .note-add button {
   flex: 0 0 auto;
@@ -651,7 +674,7 @@ input[type="checkbox"] {
 .watch-filter .chip-label {
   flex-basis: 100%;
   margin: 0.2rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-s);
 }
 .watch-count {
   margin: 0 0 0.4rem;
@@ -689,7 +712,7 @@ input[type="checkbox"] {
 }
 .shop-list small {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 .shop-list li.done span {
   text-decoration: line-through;
@@ -699,7 +722,7 @@ input[type="checkbox"] {
   min-width: 48px;
   border: 0;
   background: none;
-  font-size: 1.4rem;
+  font-size: var(--fs-2xl);
   color: var(--muted);
 }
 
@@ -750,12 +773,12 @@ input[type="checkbox"] {
   border: 0;
   border-radius: 0;
   background: none;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   color: var(--muted);
   padding: 0.4rem 0;
 }
 .tabs button span {
-  font-size: 1.3rem;
+  font-size: var(--fs-xl);
   line-height: 1;
 }
 .tabs button[aria-pressed="true"] {
@@ -829,13 +852,21 @@ input[type="checkbox"] {
   margin: 0 0 6px;
   overflow-wrap: anywhere;
 }
+.tool-result label {
+  display: block;
+  margin: 0 0 8px;
+}
+.tool-result select {
+  width: 100%;
+  margin-top: 4px;
+}
 .tool-alarm {
   margin-left: 8px;
   padding: 2px 8px;
   border-radius: 8px;
   background: var(--warning-soft);
   color: var(--warning);
-  font-size: 0.85em;
+  font-size: var(--fs-s);
 }
 .area-links {
   display: grid;
@@ -897,7 +928,7 @@ input[type="checkbox"] {
   min-width: 9.5em;
 }
 .house-rest {
-  font-size: 1.25rem;
+  font-size: var(--fs-xl);
   font-weight: 700;
   margin: 0.1rem 0 0.2rem;
   font-variant-numeric: tabular-nums;
@@ -927,7 +958,7 @@ button.wide {
   font-weight: 600;
 }
 .settings h2.sub {
-  font-size: 1rem;
+  font-size: var(--fs-m);
   margin: 1.2rem 0 0.6rem;
   padding-top: 0.8rem;
   border-top: 1px solid var(--rule);
@@ -985,7 +1016,7 @@ button.wide {
   border-radius: 999px;
   border: 1px solid var(--rule-strong);
   background: var(--paper);
-  font-size: 1.3rem;
+  font-size: var(--fs-xl);
   line-height: 1;
 }
 .month-step:disabled {
@@ -1003,9 +1034,7 @@ button.wide {
   background-clip: padding-box;
   box-shadow: inset 0 0 0 1.5px var(--accent);
   color: var(--accent);
-  font:
-    italic 700 1rem/1 Georgia,
-    serif;
+  font: italic 700 1rem/1 var(--font-info);
 }
 .info-button[aria-expanded="true"] {
   background-color: var(--accent);
@@ -1016,7 +1045,7 @@ button.wide {
   padding: 0.6rem 0.8rem;
   border-radius: 10px;
   background: var(--soft);
-  font-size: 0.9rem;
+  font-size: var(--fs-s);
 }
 .info-text p {
   margin: 0.2rem 0;
@@ -1032,19 +1061,32 @@ button.wide {
   margin-bottom: 0.4rem;
 }
 .meter > div:first-child b {
-  font-size: 1.05rem;
+  font-size: var(--fs-m);
 }
 .track i.in {
   background: var(--positive);
 }
-.track .today {
+/* Teil über dem Plan: beginnt an der Plan-Marke, rot bei Ausgaben, kräftiger grün bei Einnahmen. */
+.track i.beyond {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--ink, #000);
-  opacity: 0.55;
+  inset: 0 0 0 auto;
+  background: var(--warning);
+}
+.track i.beyond.in {
+  background: var(--positive);
+  filter: brightness(1.25);
+}
+.track .plan-mark {
+  position: absolute;
+  inset: 0 auto;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--ink);
+}
+.bar-legend {
+  margin: 0 0 0.3rem;
+  font-size: var(--fs-s);
+  color: var(--muted);
 }
 .rows small.plus {
   color: var(--positive);
@@ -1078,7 +1120,7 @@ button.wide {
   --area: var(--muted);
 }
 #tab-settings .card h2 {
-  font-size: 1.05rem;
+  font-size: var(--fs-m);
   margin: 0 0 0.6rem;
 }
 #tab-settings .card + .card {
@@ -1120,7 +1162,7 @@ button.wide {
 }
 .md :is(h3, h4) {
   margin: 0.9em 0 0.25em;
-  font-size: 1.02em;
+  font-size: var(--fs-m);
 }
 .md :is(ul, ol) {
   margin: 0.35em 0;
@@ -1167,7 +1209,7 @@ button.wide {
 }
 .md table {
   border-collapse: collapse;
-  font-size: 0.9em;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 .md :is(th, td) {
@@ -1244,8 +1286,9 @@ button.wide {
   resize: vertical;
   box-sizing: border-box;
 }
+/* Fünf Einträge teilen sich die Breite: Bei großer Schrift muss „Investment“ trotzdem in sein Fünftel passen. */
 .tabs button {
-  font-size: 0.72rem;
+  font-size: min(var(--fs-xs), 3.5vw);
 }
 
 /* Anleitungen zum Aufklappen genau dort, wo man etwas einrichtet (Koppeln, Google, Claude-Schlüssel), 07.12.2026.
@@ -1277,7 +1320,7 @@ button.wide {
 }
 .guide p {
   margin: 0.4rem 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-s);
 }
 .guide a {
   color: var(--accent);
@@ -1314,7 +1357,7 @@ button.wide {
 }
 .seg-4 button {
   padding: 0.3rem 0.1rem;
-  font-size: 0.86rem;
+  font-size: var(--fs-s);
 }
 @media (max-width: 359px) {
   .seg-4 {
@@ -1427,7 +1470,7 @@ button.wide {
   color: var(--muted);
 }
 .trend-tile span {
-  font-size: 0.9rem;
+  font-size: var(--fs-s);
   color: var(--muted);
 }
 .trend-tile.trend-bullish {
@@ -1447,7 +1490,7 @@ button.wide {
   display: inline-block;
   padding: 0.05rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.82rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   white-space: nowrap;
   background: var(--soft-2);
@@ -1498,7 +1541,7 @@ button.wide {
   content: "›";
   flex: none;
   color: var(--muted);
-  font-size: 1.2rem;
+  font-size: var(--fs-l);
   transition: transform 0.15s;
 }
 .agent-row details[open] summary::after,
@@ -1520,12 +1563,12 @@ button.wide {
 .agent-row details > p,
 .watch-row details > p {
   margin: 0.2rem 0 0.5rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-s);
 }
 .sources {
   margin: 0 0 0.5rem;
   padding-left: 1.2rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-s);
   color: var(--muted);
 }
 .watch-title {
@@ -1550,7 +1593,7 @@ button.wide {
   flex: none;
   max-width: 8rem;
   text-align: right;
-  font-size: 0.85rem;
+  font-size: var(--fs-s);
 }
 .score-bar {
   display: flex;
@@ -1574,11 +1617,11 @@ button.wide {
   gap: 0.2rem 0.9rem;
   margin: 0 0 0.4rem;
   padding: 0;
-  font-size: 0.92rem;
+  font-size: var(--fs-s);
 }
 /* Zielplan: Ist-Balken mit Ziel-Strich */
 .goal-row b {
-  font-size: 0.95rem;
+  font-size: var(--fs-s);
 }
 .track.goal {
   height: 12px;
@@ -1645,7 +1688,7 @@ button:disabled {
 /* Mehr Prüfpunkte, als das Handy zeigt */
 .tax-row li.tax-more {
   color: var(--muted, #5b6b64);
-  font-size: 0.85rem;
+  font-size: var(--fs-s);
   padding: 0.25rem 0;
 }
 
@@ -1659,8 +1702,11 @@ button:disabled {
   margin-left: auto;
   text-align: right;
 }
-/* Haushalt-Balken: „heute“ gepunktet und beschriftet, damit er nicht wie die Plan-Marke am PC aussieht. */
+/* Haushalt-Balken: „heute“ gepunktet und beschriftet, damit er nicht wie die Plan-Marke aussieht. */
 .track .today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
   width: 0;
   margin-left: -1px;
   background: none;
@@ -1675,7 +1721,7 @@ button:disabled {
   position: absolute;
   top: 0.1rem;
   transform: translateX(-50%);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   line-height: 1;
   color: var(--muted);
   white-space: nowrap;

@@ -19,6 +19,12 @@ const lastDay = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate()
 /** Tag davor oder danach (JJJJ-MM-TT). */
 export const shiftDay = (day, by) =>
   new Date(Date.parse(day + "T12:00:00Z") + by * 86400000).toISOString().slice(0, 10);
+/** @brief Gibt es diesen Tag (JJJJ-MM-TT)? */
+export function isDate(value) {
+  const date = String(value ?? "");
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date))) return false;
+  return new Date(date + "T12:00:00Z").toISOString().slice(0, 10) === date;
+}
 const german = (day) => day.split("-").reverse().join(".");
 
 /** Eine Zeitangabe als Spanne {from, to}: Tag, Monat oder Jahr; null, wenn sie nicht eindeutig ist. */

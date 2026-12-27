@@ -200,13 +200,22 @@ export function wealthOf(overview) {
 
 /**
  * @brief Ergebnisse der eigenen Funktionen aus der Übersicht vom PC, geprüft für die Anzeige.
- * @return [{name, lines, alarm}], leer bei einem älteren Stand vom PC
+ * @return [{name, lines, alarm, ask, choices: [{label, lines}]}], leer bei einem älteren Stand vom PC
  */
 export function toolsOf(overview) {
   return (Array.isArray(overview?.tools) ? overview.tools : [])
     .filter((t) => typeof t?.name === "string" && Array.isArray(t.lines))
     .slice(0, 20)
-    .map((t) => ({ name: t.name, lines: t.lines.slice(0, 30).map(String), alarm: t.alarm === true }));
+    .map((t) => ({
+      name: t.name,
+      lines: t.lines.slice(0, 30).map(String),
+      alarm: t.alarm === true,
+      ask: typeof t.ask === "string" ? t.ask : "",
+      choices: (Array.isArray(t.choices) ? t.choices : [])
+        .filter((c) => typeof c?.label === "string" && Array.isArray(c.lines))
+        .slice(0, 12)
+        .map((c) => ({ label: c.label, lines: c.lines.slice(0, 12).map(String) }))
+    }));
 }
 
 /**

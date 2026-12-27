@@ -2,6 +2,7 @@
  * @brief Wählt lokal bestätigte Merksätze für eine Frage. Keine Originaltexte, Netzaufrufe oder Schreibrechte.
  */
 import { isFollowUp } from "./routing.mjs";
+import { forPerson, splitNote } from "./note-scope.mjs";
 import { overlaps, splitValidity, validityState } from "./validity.mjs";
 
 const MAX_NOTES = 6,
@@ -36,7 +37,14 @@ const topics = [
   /^etf[s]?$|indexfonds/,
   /dividende|aussch(?:ü|ue)ttung/,
   /anschaffungskosten|einstandswert|einstandskurs/,
-  /(?:depot|wertpapier)(?:ü|ue)bertrag/
+  /(?:depot|wertpapier)(?:ü|ue)bertrag/,
+  /^(?:autos?|wagens?|pkws?|kfz|fahrzeuge?s?)$/,
+  /^(?:(?:brutto|netto)?(?:gehalt|lohn|verdienst|einkommen)|geh(?:ä|ae)lter|bezüge)$/,
+  /^(?:urlaube?s?|ferien|reisen?|ferienreise|urlaubsreise)$/,
+  /^(?:(?:immobilien|bau|auto|haus)?(?:kredite?s?|darlehens?|finanzierung))$/,
+  /^(?:(?:kalt|warm)?mieten?|mietkosten|wohnkosten)$/,
+  /^(?:arbeitgebers?|arbeitsstelle|jobs?|firma|anstellung)$/,
+  /^(?:wohneigentum|eigenheim|hauses|haus|eigentumswohnung|immobilien?)$/
 ];
 /** @brief Themen eines Wortes (kleingeschrieben) als Nummern; gleiche Nummer heißt sinngemäß dasselbe. */
 export const topicsOf = (word) => topics.flatMap((pattern, i) => (pattern.test(word) ? [i] : []));
@@ -89,8 +97,9 @@ export function selectKnowledge(entries, question, agent = "", previous = "", to
     const raw = typeof entry === "string" ? entry : entry?.text;
     const full = typeof raw === "string" ? raw.trim() : "";
     if (!full || full.length > 1200) continue;
-    const { text } = splitValidity(full);
+    const { text } = splitNote(full);
     if (!inTime(full, requested, today) || !validFor(text, requested)) continue;
+    if (!forPerson(full, query + " " + follow)) continue;
     const dates = years(text);
     const role = entry.agent;
     const local = Boolean(role && (role === agent || (agent === "taxopt" && role === "tax")));
