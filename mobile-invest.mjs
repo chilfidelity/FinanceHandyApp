@@ -852,6 +852,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
         const note = tag("p", r.error + (r.at ? " (" + dayText(r.at.slice(0, 10)) + ")" : ""), "error");
         box.append(note);
       }
+      if (plan.ambiguous) box.append(tag("p", "Kennungen nicht eindeutig. Bitte die Zuordnung am PC prüfen.", "error"));
       if (plan.sheetDiffers)
         box.append(
           tag("p", "Die Arbeitsmappe nennt inzwischen andere Ziele. Abgleichen kannst du das am PC.", "muted")

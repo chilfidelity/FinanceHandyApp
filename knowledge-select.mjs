@@ -2,7 +2,7 @@
  * @brief Wählt lokal bestätigte Merksätze für eine Frage. Keine Originaltexte, Netzaufrufe oder Schreibrechte.
  */
 import { isFollowUp } from "./routing.mjs";
-import { forPerson, splitNote } from "./note-scope.mjs";
+import { forPerson, splitNote, NOTE_PEOPLE } from "./note-scope.mjs";
 import { overlaps, splitValidity, validityState } from "./validity.mjs";
 
 const MAX_NOTES = 6,
@@ -88,7 +88,15 @@ export function selectKnowledge(entries, question, agent = "", previous = "", to
   const query = String(question || "");
   const current = terms(query);
   // Ein eigenes Thema wie „Und meine Miete?“ darf keine alten Treffer mitnehmen.
-  const follow = isFollowUp(query) && current.size === 0 ? previous || "" : "";
+  const people = new RegExp("(?<!\\p{L})(?:" + NOTE_PEOPLE.join("|") + ")s?(?!\\p{L})", "giu");
+  const topic = query.replace(people, " ");
+  const changedPerson = topic !== query;
+  const follow =
+    (isFollowUp(query) || changedPerson) && terms(topic).size === 0
+      ? changedPerson
+        ? String(previous || "").replace(people, " ")
+        : previous || ""
+      : "";
   const earlier = terms(follow);
   const askedYears = years(query),
     requested = askedYears.length ? askedYears : years(follow);

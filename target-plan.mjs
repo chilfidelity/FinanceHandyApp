@@ -134,6 +134,11 @@ function currentBeta(work, rows, sheet) {
   const from = work.holdingsFrom?.Beta;
   const positions = (work.positions || []).filter((p) => p.portfolio === "Beta" && !p.whole);
   if (!positions.length || (sheet && (!from?.source || from.source === "Arbeitsmappe"))) return null;
+  return { ...matchBeta(positions, rows), date: from?.date || "" };
+}
+
+function matchBeta(positions, rows) {
+  const ambiguous = [];
   const norm = (v) => text(v).toUpperCase();
   const totals = new Map();
   let unmapped = 0;
@@ -142,17 +147,27 @@ function currentBeta(work, rows, sheet) {
       wkn = norm(p.wkn),
       name = norm(p.name);
     let matches = isin ? rows.filter((b) => norm(b.isin) === isin) : [];
+    if (matches.length === 1 && wkn && norm(matches[0].wkn) && norm(matches[0].wkn) !== wkn) {
+      ambiguous.push(isin);
+      unmapped += p.value;
+      continue;
+    }
     if (!matches.length && wkn) matches = rows.filter((b) => norm(b.wkn) === wkn && (!isin || !norm(b.isin)));
     if (!matches.length && name)
       matches = rows.filter((b) => !norm(b.isin) && !norm(b.wkn) && [norm(b.name), norm(b.product)].includes(name));
     if (matches.length !== 1) {
+      if (
+        matches.length > 1 ||
+        (isin && wkn && rows.some((b) => norm(b.wkn) === wkn && norm(b.isin) && norm(b.isin) !== isin))
+      )
+        ambiguous.push(isin || wkn || name);
       unmapped += p.value;
       continue;
     }
     const b = matches[0];
     totals.set(b, (totals.get(b) ?? 0) + p.value);
   }
-  return { totals, unmapped, date: from?.date || "" };
+  return { totals, unmapped, ambiguous };
 }
 
 /** Bausteine ohne Wertpapierkennung, die Bargeld meinen (Reserve, Tagesgeld, Geldmarkt). */
@@ -280,13 +295,13 @@ export function effectivePlan(work, draft = null) {
     reserveRows = cashRows.filter((b) => /cash|reserve/i.test(text(b.name))),
     // Mehrere Bargeld-Bausteine: die „Cash-Reserve“ geht vor (Philipp: das Tagesgeld bildet die Euro-Cash-Reserve).
     cashRow = cashRows.length === 1 ? cashRows[0] : reserveRows.length === 1 ? reserveRows[0] : null;
-  const betaValue = (wkn) =>
-    wkn
-      ? (work.positions || []).filter((p) => p.portfolio === "Beta" && p.wkn === wkn).reduce((s, p) => s + p.value, 0)
-      : 0;
-  // Wertpapier hinter einem Baustein mit Kennung. Ohne Kennung ist eine gleichnamige Position dasselbe Bargeld.
-  const heldIn = (raw) =>
-    !text(raw.isin) && !text(raw.wkn) ? 0 : current ? (current.totals.get(raw) ?? 0) : betaValue(text(raw.wkn));
+  const matching =
+    current ??
+    matchBeta(
+      (work.positions || []).filter((p) => p.portfolio === "Beta" && !p.whole),
+      rows
+    );
+  const heldIn = (raw) => (text(raw.isin) || text(raw.wkn) ? (matching.totals.get(raw) ?? 0) : 0);
   const used = new Set();
   let sheetCash = null, // Wert der Mappe für den Bargeld-Baustein, wenn das Tagesgeld ihn ersetzt
     security = 0; // Wertpapier im Bargeld-Baustein (Anleihen-ETF der Euro-Reserve), zählt zum Tagesgeld dazu
@@ -300,7 +315,7 @@ export function effectivePlan(work, draft = null) {
       ? (current.totals.get(raw) ?? (sheetOnly(raw) ? (line?.actual ?? 0) : 0))
       : line
         ? line.actual
-        : betaValue(block.wkn);
+        : heldIn(raw);
     if (raw === cashRow && cashKnown) {
       sheetCash = line ? line.actual : null;
       security = heldIn(raw);
@@ -339,6 +354,7 @@ export function effectivePlan(work, draft = null) {
       claimed = blocks.filter((b) => !b.linked).reduce((s, b) => s + b.actual, 0);
     unmapped = Math.max(0, sheet.unmapped + orphaned - claimed);
   }
+  const conflicts = matching.ambiguous.map((id) => "Zuordnung prüfen, Kennung nicht eindeutig: " + id);
   const differences = [];
   if (!draft && stored && own.sheetSig && sheet && signature(sheet.lines) !== own.sheetSig) {
     const mine = new Map(stored.filter((b) => b.id?.startsWith("s:")).map((b) => [b.id.slice(2), b]));
@@ -389,6 +405,7 @@ export function effectivePlan(work, draft = null) {
       actual: classes.reduce((s, c) => s + c.actualReturn, 0),
       complete: blocks.length > 0 && blocks.every((b) => b.ret !== null)
     },
+    conflicts,
     sheetDiffers: differences.length > 0,
     differences,
     hasSheet: Boolean(sheet),

@@ -181,6 +181,7 @@ function planOf(raw) {
     actualDate: text(raw.actualDate, 10),
     changedAt: text(raw.changedAt, 30),
     sheetDiffers: raw.sheetDiffers === true,
+    ...(raw.ambiguous === true ? { ambiguous: true } : {}),
     unmapped: cents(raw.unmapped),
     blocks,
     classes: list(raw.classes, MAX_BLOCKS).flatMap((c) =>
