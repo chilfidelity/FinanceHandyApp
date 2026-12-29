@@ -231,7 +231,10 @@ function guessedCash(work, accounts) {
  * @return [{iban, name, depot: ""|Depot, guessed, cents, date}]
  */
 export function depotAccounts(work) {
-  const accounts = (work.bankAccounts || []).filter((a) => typeof a?.iban === "string" && a.iban);
+  const byId = new Map();
+  for (const a of work.bankAccounts || [])
+    if (typeof a?.iban === "string" && a.iban && !byId.has(a.iban)) byId.set(a.iban, a);
+  const accounts = [...byId.values()];
   const saved = work.depotAccounts && typeof work.depotAccounts === "object" ? work.depotAccounts : null,
     guess = saved ? null : guessedCash(work, accounts);
   return accounts.map((a) => {
