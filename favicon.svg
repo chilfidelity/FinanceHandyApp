@@ -1,58 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <title>Phinance</title>
-  <!-- Eigenes Motiv: Silbermünze mit kleinem griechischem Phi (φ, „Ph“ wie Philipp). Der schmale Goldring spielt auf den
-       Goldenen Schnitt an, dessen Zeichen φ ist. Alles selbst gezeichnet, keine Schriftart. -->
-  <defs>
-    <linearGradient id="rim" x1=".1" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset=".5" stop-color="#b4bbc4"/>
-      <stop offset="1" stop-color="#666e79"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fbe7ae"/>
-      <stop offset=".5" stop-color="#d0a349"/>
-      <stop offset="1" stop-color="#94691f"/>
-    </linearGradient>
-    <radialGradient id="face" cx=".36" cy=".28" r=".9">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset=".5" stop-color="#e3e7ec"/>
-      <stop offset="1" stop-color="#a9b1bb"/>
-    </radialGradient>
-    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a4a69"/>
-      <stop offset="1" stop-color="#0f1f30"/>
-    </linearGradient>
-    <!-- Phi in zwei Zügen: links der offene Bogen, rechts die Schlaufe mit dem Stamm -->
-    <g id="phi">
-      <path d="M113 66C80 70 56 94 56 127C56 160 82 183 119 184L119 173C97 171 84 153 84 125C84 101 95 84 115 77Z"/>
-      <path d="M118 116C118 84 133 66 155 66C183 66 200 92 200 124C200 159 175 183 137 184L137 173C160 170 173 151 173 122C173 97 165 78 152 78C142 78 137 90 137 112L137 214C137 221 133 226 127.5 226C122 226 118 221 118 214Z"/>
-    </g>
-  </defs>
-  <circle cx="128" cy="132" r="120" fill="#474e58"/>
-  <circle cx="128" cy="124" r="120" fill="url(#rim)"/>
-  <circle cx="128" cy="124" r="118.5" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5"/>
-  <g fill="#fff" fill-opacity=".85">
-    <circle cx="235.5" cy="124.0" r="2.6"/><circle cx="234.9" cy="135.2" r="2.6"/><circle cx="233.2" cy="146.4" r="2.6"/><circle cx="230.2" cy="157.2" r="2.6"/>
-    <circle cx="226.2" cy="167.7" r="2.6"/><circle cx="221.1" cy="177.8" r="2.6"/><circle cx="215.0" cy="187.2" r="2.6"/><circle cx="207.9" cy="195.9" r="2.6"/>
-    <circle cx="199.9" cy="203.9" r="2.6"/><circle cx="191.2" cy="211.0" r="2.6"/><circle cx="181.8" cy="217.1" r="2.6"/><circle cx="171.7" cy="222.2" r="2.6"/>
-    <circle cx="161.2" cy="226.2" r="2.6"/><circle cx="150.4" cy="229.2" r="2.6"/><circle cx="139.2" cy="230.9" r="2.6"/><circle cx="128.0" cy="231.5" r="2.6"/>
-    <circle cx="116.8" cy="230.9" r="2.6"/><circle cx="105.6" cy="229.2" r="2.6"/><circle cx="94.8" cy="226.2" r="2.6"/><circle cx="84.3" cy="222.2" r="2.6"/>
-    <circle cx="74.3" cy="217.1" r="2.6"/><circle cx="64.8" cy="211.0" r="2.6"/><circle cx="56.1" cy="203.9" r="2.6"/><circle cx="48.1" cy="195.9" r="2.6"/>
-    <circle cx="41.0" cy="187.2" r="2.6"/><circle cx="34.9" cy="177.8" r="2.6"/><circle cx="29.8" cy="167.7" r="2.6"/><circle cx="25.8" cy="157.2" r="2.6"/>
-    <circle cx="22.8" cy="146.4" r="2.6"/><circle cx="21.1" cy="135.2" r="2.6"/><circle cx="20.5" cy="124.0" r="2.6"/><circle cx="21.1" cy="112.8" r="2.6"/>
-    <circle cx="22.8" cy="101.6" r="2.6"/><circle cx="25.8" cy="90.8" r="2.6"/><circle cx="29.8" cy="80.3" r="2.6"/><circle cx="34.9" cy="70.3" r="2.6"/>
-    <circle cx="41.0" cy="60.8" r="2.6"/><circle cx="48.1" cy="52.1" r="2.6"/><circle cx="56.1" cy="44.1" r="2.6"/><circle cx="64.8" cy="37.0" r="2.6"/>
-    <circle cx="74.2" cy="30.9" r="2.6"/><circle cx="84.3" cy="25.8" r="2.6"/><circle cx="94.8" cy="21.8" r="2.6"/><circle cx="105.6" cy="18.8" r="2.6"/>
-    <circle cx="116.8" cy="17.1" r="2.6"/><circle cx="128.0" cy="16.5" r="2.6"/><circle cx="139.2" cy="17.1" r="2.6"/><circle cx="150.4" cy="18.8" r="2.6"/>
-    <circle cx="161.2" cy="21.8" r="2.6"/><circle cx="171.7" cy="25.8" r="2.6"/><circle cx="181.8" cy="30.9" r="2.6"/><circle cx="191.2" cy="37.0" r="2.6"/>
-    <circle cx="199.9" cy="44.1" r="2.6"/><circle cx="207.9" cy="52.1" r="2.6"/><circle cx="215.0" cy="60.8" r="2.6"/><circle cx="221.1" cy="70.3" r="2.6"/>
-    <circle cx="226.2" cy="80.3" r="2.6"/><circle cx="230.2" cy="90.8" r="2.6"/><circle cx="233.2" cy="101.6" r="2.6"/><circle cx="234.9" cy="112.8" r="2.6"/>
+  <!-- Eigenes Motiv „Zwei Hälften“ (Philipps Wahl vom 30.12.2026): griechisches Phi (Φ, „Ph“ wie Philipp) aus zwei
+       Hälften, blau und grün, verbunden durch einen goldenen Stab. Selbst gezeichnet, keine Schriftart.
+       Im Browser-Tab bleiben 16 bis 24 Pixel. Dort liegen die Kanten auf ganzen Pixeln, sonst verschwimmt der Stab. -->
+  <style>
+    #phi-16, #phi-24 { display: none }
+    @media (max-width: 27px) { #phi { display: none } #phi-24 { display: inline } }
+    @media (max-width: 17px) { #phi-24 { display: none } #phi-16 { display: inline } }
+  </style>
+  <g id="phi" stroke-width="10" stroke-linejoin="round">
+    <path d="M110 56A74 74 0 0 0 110 200Z" fill="#2563a6" stroke="#2563a6"/>
+    <path d="M146 56A74 74 0 0 1 146 200Z" fill="#35a594" stroke="#35a594"/>
+    <path d="M128 22V234" fill="none" stroke="#e9a92f" stroke-width="15" stroke-linecap="round"/>
   </g>
-  <circle cx="128" cy="124" r="99" fill="url(#gold)"/>
-  <circle cx="128" cy="124" r="93" fill="url(#face)"/>
-  <!-- Mitte des Zeichens auf der Mitte der Münze, helle Kante unten rechts als Prägung -->
-  <g transform="translate(128 124) scale(.8) translate(-128 -146)">
-    <use href="#phi" fill="#fff" transform="translate(2.5 4)"/>
-    <use href="#phi" fill="url(#ink)"/>
+  <g id="phi-24">
+    <path d="M104 48A80 80 0 0 0 104 208Z" fill="#2563a6"/>
+    <path d="M152 48A80 80 0 0 1 152 208Z" fill="#35a594"/>
+    <path d="M128 20V236" stroke="#e9a92f" stroke-width="24" stroke-linecap="round"/>
+  </g>
+  <g id="phi-16">
+    <path d="M96 48A80 80 0 0 0 96 208Z" fill="#2563a6"/>
+    <path d="M160 48A80 80 0 0 1 160 208Z" fill="#35a594"/>
+    <path d="M112 16H144V240H112Z" fill="#e9a92f"/>
   </g>
 </svg>
