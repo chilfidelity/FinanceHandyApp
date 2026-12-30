@@ -21,7 +21,14 @@ export function infoMark(label, ...texts) {
   summary.setAttribute("aria-label", "Hilfe zu " + label);
   mark.setAttribute("aria-hidden", "true");
   summary.append(mark);
-  box.append(summary, ...texts.map((text) => tag("p", text)));
+  box.append(summary, ...texts.map((text) => (typeof text === "string" ? tag("p", text) : text)));
+  return box;
+}
+
+/** @brief Überschrift mit „i“ daneben; die Texte (oder fertige Elemente) klappen darunter auf. */
+export function headInfo(heading, ...texts) {
+  const box = tag("div", null, "head-info");
+  box.append(heading, infoMark(heading.textContent.trim(), ...texts));
   return box;
 }
 

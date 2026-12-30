@@ -12,6 +12,7 @@
  * Skript; das Zugriffstoken gilt höchstens eine Stunde und liegt verschlüsselt nur in diesem Browser.
  */
 import { tag, action } from "./dom.mjs";
+import { tell, workBox } from "./notes.mjs";
 import { dueText, euros, MAX_TASK } from "./assistant.mjs";
 import { CASH_SCOPES } from "./cash.mjs";
 import { shownItems, suggestions } from "./shopping.mjs";
@@ -198,7 +199,7 @@ function renewSilently() {
       online: navigator.onLine,
       visible: document.visibilityState !== "hidden",
       // Nicht mitten im Tippen oder während Claude antwortet wegleiten (Gespräche sind gespeichert).
-      busy: Boolean(document.activeElement?.matches?.("input, textarea, select")) || asking,
+      busy: Boolean(document.activeElement?.matches?.("input, textarea, select") || asking),
       until: current?.until || 0,
       failedAt: Number(stored(FAILED) || 0),
       triedAt: Number(stored(TRIED) || 0)
@@ -655,7 +656,7 @@ function drawDocs() {
 // geleert. Jede Frage mit Antwort ist zuklappbar, frühere Gespräche lassen sich ansehen und fortführen.
 let chats = null, // null: noch nicht gelesen (nach dem Entsperren)
   chatId = null, // laufendes Gespräch; null: das nächste ist neu
-  asking = false;
+  asking = null;
 const opened = new Map(); // "Gespräch|Nummer" → aufgeklappt? Ohne Eintrag: nur die neueste Antwort offen
 const chosenModel = () => modelFor(stored(MODEL));
 const currentChat = () => (chats || []).find((c) => c.id === chatId) || null;
@@ -674,20 +675,34 @@ function turnBlock(chat, turn, index) {
   return item;
 }
 
+/** Die gestellte Frage mit Sanduhr und Uhr, solange die Antwort aussteht. */
+function waitingTurn({ question, since }) {
+  const item = tag("li");
+  item.append(tag("b", question), workBox({ title: "Die KI denkt nach", since }));
+  return item;
+}
+
 async function drawAsk() {
   const pack = Boolean(view?.overview?.knowledge?.akte),
     key = await loadKey(kv);
   if (chats === null) chats = await loadChats(kv);
   const chat = currentChat();
-  el("ask-state").textContent = !pack
-    ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
-    : !key
-      ? "Für Antworten unter Einstellungen › Assistent eine KI verbinden (mit Anleitung)."
-      : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · Antworten von deiner KI`;
-  el("ask-send").disabled = asking || !pack || !key;
+  tell(
+    el("ask-state"),
+    !pack
+      ? "Der PC hat noch keinen Auskunftsstand geschickt. Am PC einmal „Mit Handys abgleichen“, dann hier neu laden."
+      : !key
+        ? "Für Antworten unter Einstellungen › Assistent eine KI verbinden (mit Anleitung)."
+        : `Daten vom ${shortDate(String(view.overview.at || "").slice(0, 10))} · Antworten von deiner KI`,
+    pack && key ? "info" : "warn"
+  );
+  el("ask-send").disabled = Boolean(asking) || !pack || !key;
   el("ask-key-forget").hidden = !key;
   el("ask-clear").hidden = !chat;
-  el("ask-log").replaceChildren(...(chat ? chat.turns.map((turn, i) => turnBlock(chat, turn, i)) : []));
+  el("ask-log").replaceChildren(
+    ...(chat ? chat.turns.map((turn, i) => turnBlock(chat, turn, i)) : []),
+    ...(asking ? [waitingTurn(asking)] : [])
+  );
   // Frühere Gespräche: zugeklappt, mit „Fortführen“ und „Löschen“.
   const past = chats.filter((c) => c.id !== chatId);
   el("ask-past").hidden = !past.length;
@@ -752,10 +767,10 @@ function mountAsk() {
       problemText = checkQuestion(question);
     el("ask-error").textContent = problemText;
     if (problemText || asking) return;
-    asking = true;
+    asking = { question: question.trim(), since: Date.now() };
     el("ask-error").textContent = "";
-    el("ask-send").textContent = "Die KI denkt nach …";
     await drawAsk();
+    el("ask-log").lastElementChild?.scrollIntoView?.({ block: "nearest" });
     try {
       const model = chosenModel(),
         chat = currentChat() || newChat(),
@@ -785,8 +800,7 @@ function mountAsk() {
     } catch (error) {
       el("ask-error").textContent = error.message;
     } finally {
-      asking = false;
-      el("ask-send").textContent = "Fragen";
+      asking = null;
       await drawAsk();
     }
   };

@@ -5,7 +5,7 @@
  * Programmdateien kommen zuerst aus dem Netz; nur ohne Netz aus dem Zwischenspeicher. So wirkt ein Update sofort.
  * Neue Module der Handy-App hier eintragen (tests/handy.test.mjs prüft das).
  */
-const CACHE = "finanz-handy-programm-28";
+const CACHE = "finanz-handy-programm-29";
 const PROGRAM = [
   "mobile.html",
   "mobile.css",
@@ -17,6 +17,7 @@ const PROGRAM = [
   "icon-512.png",
   "icon-maskable-512.png",
   "dom.mjs",
+  "notes.mjs",
   "assistant.mjs",
   "routing.mjs",
   "knowledge-select.mjs",

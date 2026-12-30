@@ -138,13 +138,13 @@
         </article>
         <article id="tools-card" class="card" hidden>
           <h2>Eigene Funktionen</h2>
-          <p class="muted">Am PC gerechnet, Stand vom letzten Abgleich. Antippen zeigt das Ergebnis, bei manchen wählst du Monat, Jahr oder
+          <p class="note" data-tone="info">Am PC gerechnet, Stand vom letzten Abgleich. Antippen zeigt das Ergebnis, bei manchen wählst du Monat, Jahr oder
             Kategorie.</p>
           <div id="tools-rows"></div>
         </article>
         <article id="tax-card" class="card" hidden>
           <h2>Steuer: Erinnerungen</h2>
-          <p class="muted">Nur zum Erinnern. Die Steuer machst du am PC.</p>
+          <p class="note" data-tone="info">Nur zum Erinnern. Die Steuer machst du am PC.</p>
           <ul id="tax-rows" class="rows"></ul>
         </article>
       </section>
@@ -256,7 +256,7 @@
         <article class="card">
           <h2>Gerät und Abgleich</h2>
           <p id="device-info" class="muted"></p>
-          <p class="muted">Der Abgleich läuft über Google Drive, auch wenn der PC aus ist.</p>
+          <p class="note" data-tone="info">Der Abgleich läuft über Google Drive, auch wenn der PC aus ist.</p>
           <p id="google-account" class="account" hidden>Angemeldet als <b id="google-email"></b></p>
           <p id="google-note" class="hint" role="status"></p>
           <button id="login" type="button">Bei Google anmelden</button>
@@ -299,7 +299,7 @@
         </article>
         <article class="card">
           <h2>Assistent</h2>
-          <p class="muted">
+          <p class="note" data-tone="info">
             Fragen gehen mit deinem eigenen Claude-API-Schlüssel direkt an Claude, auch wenn der PC aus ist. Abgerechnet
             wird je Frage bei Anthropic; die Kosten stehen unter jeder Antwort. Der Schlüssel bleibt verschlüsselt auf
             diesem Handy.
@@ -379,7 +379,7 @@
         </article>
         <article class="card">
           <h2>Handy entkoppeln</h2>
-          <p class="muted">Danach braucht dieses Handy einen neuen Code vom PC. Noch nicht Gesendetes geht verloren.</p>
+          <p class="note" data-tone="warn">Danach braucht dieses Handy einen neuen Code vom PC. Noch nicht Gesendetes geht verloren.</p>
           <button id="unpair" type="button" class="danger">Handy entkoppeln</button>
         </article>
       </section>
@@ -459,7 +459,7 @@
       <!-- Assistent (mobile-assistant.mjs): Fragen an Claude mit dem Auskunftsstand vom PC, ohne laufenden PC. -->
       <section id="tab-ask" class="tab" hidden>
         <h1>Fragen</h1>
-        <p id="ask-state" class="muted"></p>
+        <p id="ask-state" class="note"></p>
         <ol id="ask-log" class="ask-log" aria-live="polite"></ol>
         <form id="ask-form" class="card">
           <label
@@ -472,7 +472,7 @@
         <button id="ask-clear" type="button" hidden>Neues Gespräch</button>
         <section id="ask-past" class="ask-past" hidden>
           <h2>Frühere Gespräche</h2>
-          <p class="muted">Verschlüsselt nur auf diesem Handy. Antippen zum Ansehen, „Fortführen“ fragt im selben Gespräch weiter.</p>
+          <p class="note" data-tone="info">Verschlüsselt nur auf diesem Handy. Antippen zum Ansehen, „Fortführen“ fragt im selben Gespräch weiter.</p>
           <ul id="ask-past-list" class="ask-past-list"></ul>
         </section>
       </section>

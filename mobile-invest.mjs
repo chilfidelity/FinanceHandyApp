@@ -11,6 +11,7 @@
  * Keine Anlageberatung: Score und Zielplan sind Philipps eigene Einordnung und Planung, der Markt-Agent beschreibt nur.
  */
 import { tag, action } from "./dom.mjs";
+import { noteBox, workBox } from "./notes.mjs";
 import { euros } from "./assistant.mjs";
 import { investmentOf, wealthOf } from "./handy-phone.mjs";
 import { KINDS } from "./security-names.mjs";
@@ -227,7 +228,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
       controller = new AbortController();
     // Seit der Rückfrage in den Einstellungen ein anderes Modell gewählt: neuer Preis, also neu fragen.
     if (mine.model !== ai.model()) return ask(mine.target, mine.names);
-    Object.assign(mine, { phase: "run", text: "Die KI sucht im Web …", controller });
+    Object.assign(mine, { phase: "run", text: "Noch keine Suche", since: Date.now(), controller });
     drawAll();
     // Geht der Bildschirm aus, trennt das Handy die Verbindung: solange der Lauf dauert, bleibt er an, wenn es geht.
     const awake = await globalThis.navigator?.wakeLock?.request("screen").catch(() => null);
@@ -241,7 +242,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
         problemOf: ai.problem,
         signal: controller.signal,
         onSearch(n) {
-          mine.text = `Die KI sucht im Web … ${n} ${n === 1 ? "Suche" : "Suchen"} bisher.`;
+          mine.text = `${n} ${n === 1 ? "Suche" : "Suchen"} bisher`;
           const line = el("tab-invest").querySelector("[data-run]");
           if (line) line.textContent = mine.text;
         }
@@ -264,9 +265,7 @@ export function mountInvest(el, { engine, changed, ai = null }) {
     const box = tag("div", null, "agent-run"),
       mine = run?.target === target ? run : null;
     if (!hasKey) {
-      box.append(
-        tag("p", "Mit deinem API-Schlüssel (Einstellungen › Assistent) geht das auch hier, ohne PC.", "muted")
-      );
+      box.append(noteBox("info", "Mit deinem API-Schlüssel (Einstellungen › Assistent) geht das auch hier, ohne PC."));
       return box;
     }
     if (mine?.phase === "ask") {
@@ -282,32 +281,27 @@ export function mountInvest(el, { engine, changed, ai = null }) {
         })
       );
       box.append(
-        tag(
-          "p",
-          `Kostet geschätzt höchstens ${dollars(mine.budget)}, meist deutlich weniger. Phinance dabei offen lassen.`
-        ),
-        tag(
-          "p",
+        noteBox(
+          "warn",
+          `Kostet geschätzt höchstens ${dollars(mine.budget)}, meist deutlich weniger. Phinance dabei offen lassen.`,
           (sent.length === 1 ? "An deine KI geht nur der Name: " : "An deine KI gehen nur diese Namen: ") +
-            sent.join(", "),
-          "muted"
+            sent.join(", ")
         ),
         buttons
       );
       return box;
     }
     if (mine?.phase === "run") {
-      const line = tag("p", mine.text);
-      line.setAttribute("role", "status");
-      line.dataset.run = "";
+      const work = workBox({ title: "Die KI sucht im Web", detail: mine.text, since: mine.since });
+      work.lastElementChild.dataset.run = "";
       box.append(
-        line,
+        work,
         action("Abbrechen", () => mine.controller?.abort())
       );
       return box;
     }
     if (mine) {
-      const line = tag("p", mine.text, mine.phase === "error" ? "error" : "ok");
+      const line = noteBox(mine.phase === "error" ? "bad" : "ok", mine.text);
       line.setAttribute("role", "status");
       box.append(line);
     }
